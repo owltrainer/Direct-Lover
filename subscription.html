@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>__USER_NAME__ - Subscriber Portal</title>
+    <!-- Dithered Design System Typography: Space Grotesk (display), Open Sans (body), IBM Plex Mono (code/mono), Vazirmatn (fa) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Open+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=Space+Grotesk:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/gh/owltrainer/Direct-Lover@main/tailwindcss.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Open Sans"', '"Vazirmatn"', 'sans-serif'],
+                        display: ['"Space Grotesk"', 'sans-serif'],
+                        mono: ['"IBM Plex Mono"', 'monospace'],
+                        fa: ['"Vazirmatn"', 'sans-serif'],
+                        en: ['"Open Sans"', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#8B5CF6',
+                        success: '#16A34A',
+                        warning: '#D97706',
+                        danger: '#DC2626',
+                        surface: '#FFFFFF',
+                        darkbg: '#0F172A',
+                        darkcard: '#1E293B',
+                        darkborder: '#334155',
+                    },
+                    borderRadius: {
+                        sm: '4px',
+                        md: '8px',
+                        DEFAULT: '4px',
+                        lg: '8px',
+                        xl: '8px',
+                        '2xl': '8px',
+                        '3xl': '8px',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            /* Dithered Design System Tokens from DESIGN.md */
+            --color-primary: #3B82F6;
+            --color-primary-hover: #2563EB;
+            --color-secondary: #8B5CF6;
+            --color-success: #16A34A;
+            --color-warning: #D97706;
+            --color-danger: #DC2626;
+            --color-surface: #FFFFFF;
+            --color-text: #111827;
+            --color-neutral: #FFFFFF;
+
+            --bg-primary: #F8FAFC;
+            --bg-card: #FFFFFF;
+            --bg-card-inner: #F1F5F9;
+            --bg-input: #FFFFFF;
+            --border-card: #E2E8F0;
+            --border-inner: #CBD5E1;
+            --text-primary: #111827;
+            --text-secondary: #475569;
+            --text-muted: #64748B;
+            --accent: #3B82F6;
+            --accent-light: rgba(59, 130, 246, 0.08);
+            --accent-border: #93C5FD;
+            --accent-hover: #2563EB;
+
+            --green-bg: #DCFCE7;
+            --green-border: #86EFAC;
+            --green-text: #16A34A;
+            --amber-bg: #FEF3C7;
+            --amber-border: #FCD34D;
+            --amber-text: #D97706;
+            --red-bg: #FEE2E2;
+            --red-border: #FCA5A5;
+            --red-text: #DC2626;
+
+            --progress-bg: #E2E8F0;
+            --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+            --btn-primary-bg: #3B82F6;
+            --btn-primary-hover: #2563EB;
+            --btn-secondary-bg: #F1F5F9;
+            --btn-secondary-hover: #E2E8F0;
+            --modal-bg: rgba(15, 23, 42, 0.65);
+            --modal-card: #FFFFFF;
+
+            --dither-dot-color: rgba(59, 130, 246, 0.12);
+            --dither-grid-size: 8px;
+        }
+
+        .dark {
+            --bg-primary: #0B0F19;
+            --bg-card: #111827;
+            --bg-card-inner: #1F2937;
+            --bg-input: #0F172A;
+            --border-card: #1F2937;
+            --border-inner: #374151;
+            --text-primary: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --text-muted: #6B7280;
+            --accent: #3B82F6;
+            --accent-light: rgba(59, 130, 246, 0.12);
+            --accent-border: rgba(59, 130, 246, 0.35);
+            --accent-hover: #2563EB;
+
+            --green-bg: rgba(22, 163, 74, 0.15);
+            --green-border: rgba(22, 163, 74, 0.35);
+            --green-text: #22C55E;
+            --amber-bg: rgba(217, 119, 6, 0.15);
+            --amber-border: rgba(217, 119, 6, 0.35);
+            --amber-text: #FBBF24;
+            --red-bg: rgba(220, 38, 38, 0.15);
+            --red-border: rgba(220, 38, 38, 0.35);
+            --red-text: #F87171;
+
+            --progress-bg: #1F2937;
+            --shadow-card: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+            --btn-primary-bg: #3B82F6;
+            --btn-primary-hover: #2563EB;
+            --btn-secondary-bg: #1F2937;
+            --btn-secondary-hover: #374151;
+            --modal-bg: rgba(0, 0, 0, 0.82);
+            --modal-card: #111827;
+
+            --dither-dot-color: rgba(59, 130, 246, 0.18);
+        }
+
+        body {
+            font-family: 'Open Sans', 'Vazirmatn', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            transition: background 0.2s ease, color 0.2s ease;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        h1, h2, h3, h4, .font-display {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+        }
+
+        .font-mono, input.font-mono, #client-ip, #qr-text {
+            font-family: 'IBM Plex Mono', monospace;
+        }
+
+        [lang="fa"] body {
+            font-family: 'Vazirmatn', sans-serif;
+        }
+
+        /* Dithered Dot Matrix Patterns */
+        .dither-bg {
+            background-image: radial-gradient(circle, var(--dither-dot-color) 1.2px, transparent 1.2px);
+            background-size: var(--dither-grid-size) var(--dither-grid-size);
+        }
+
+        .dither-header {
+            position: relative;
+        }
+        .dither-header::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: radial-gradient(circle, var(--dither-dot-color) 1.5px, transparent 1.5px);
+            background-size: 6px 6px;
+            pointer-events: none;
+            opacity: 0.65;
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, transparent 100%);
+            -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, transparent 100%);
+        }
+
+        .dither-border-accent {
+            border: 1px solid var(--accent-border);
+            position: relative;
+        }
+
+        /* Dithered progress bar styling */
+        .progress-bar-bg {
+            background: var(--progress-bg);
+            border-radius: 4px;
+            overflow: hidden;
+            height: 10px;
+            border: 1px solid var(--border-inner);
+        }
+        .progress-bar-bg > div {
+            border-radius: 2px;
+            background-image: radial-gradient(circle, rgba(255, 255, 255, 0.3) 1px, transparent 1px);
+            background-size: 4px 4px;
+        }
+
+        /* High-contrast cards with 8px radius from DESIGN.md */
+        .bento-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            box-shadow: var(--shadow-card);
+            border-radius: 8px;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .bento-card:hover {
+            border-color: var(--accent-border);
+        }
+
+        .bento-inner {
+            background: var(--bg-card-inner);
+            border: 1px solid var(--border-inner);
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .input-field {
+            background: var(--bg-input);
+            border: 1px solid var(--border-inner);
+            color: var(--text-primary);
+            border-radius: 4px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .input-field:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+            outline: none;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--border-inner); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+        /* Buttons with 4px/8px radii and active tactile states */
+        .btn-primary {
+            background: var(--btn-primary-bg);
+            color: #FFFFFF;
+            border-radius: 4px;
+            border: 1px solid #2563EB;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 600;
+            transition: background 0.15s, transform 0.1s;
+        }
+        .btn-primary:hover {
+            background: var(--btn-primary-hover);
+        }
+        .btn-primary:active {
+            transform: translateY(1px);
+        }
+
+        .btn-secondary {
+            background: var(--btn-secondary-bg);
+            color: var(--text-primary);
+            border: 1px solid var(--border-inner);
+            border-radius: 4px;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 600;
+            transition: background 0.15s, border-color 0.15s, transform 0.1s;
+        }
+        .btn-secondary:hover {
+            background: var(--btn-secondary-hover);
+            border-color: var(--accent);
+        }
+        .btn-secondary:active {
+            transform: translateY(1px);
+        }
+
+        .app-btn {
+            background: var(--bg-card-inner);
+            border: 1px solid var(--border-inner);
+            color: var(--text-primary);
+            border-radius: 4px;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 600;
+            transition: all 0.15s ease;
+        }
+        .app-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: var(--bg-card);
+        }
+        .app-btn:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        .text-secondary { color: var(--text-secondary); }
+        .text-muted { color: var(--text-muted); }
+
+        .modal-overlay { background: var(--modal-bg); backdrop-filter: blur(4px); }
+        .modal-card {
+            background: var(--modal-card);
+            border: 1px solid var(--border-card);
+            border-radius: 8px;
+        }
+
+        /* Focus rings for WCAG 2.2 AA accessibility */
+        a:focus-visible, button:focus-visible, input:focus-visible {
+            outline: 2px solid var(--color-primary);
+            outline-offset: 2px;
+        }
+    </style>
+</head>
+<body class="min-h-screen py-8 px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-start relative overflow-x-hidden dither-bg">
+
+    <!-- Top Bar: Brand & Language/Theme Controls -->
+    <header class="w-full max-w-6xl flex justify-between items-center mb-6 z-10 relative">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-[4px] bg-primary text-white flex items-center justify-center font-display font-bold text-lg shadow-sm">
+                N
+            </div>
+            <div>
+                <span class="font-display font-bold text-base tracking-tight" style="color: var(--text-primary);">DIRECT-LOVER</span>
+                <span class="ms-2 px-2 py-0.5 rounded-[4px] text-[10px] font-mono font-semibold" style="background: var(--accent-light); border: 1px solid var(--accent-border); color: var(--accent);">SUBSCRIBER</span>
+            </div>
+        </div>
+
+        <div class="flex gap-2">
+            <button onclick="toggleTheme()" id="theme-toggle" class="btn-secondary px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5" title="Toggle Theme" aria-label="Toggle Theme">
+                <span id="theme-icon">☀️</span>
+                <span id="theme-label" class="hidden sm:inline">Theme</span>
+            </button>
+            <button onclick="toggleLang()" id="lang-toggle" class="btn-secondary px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5" title="Toggle Language" aria-label="Toggle Language">
+                <span id="lang-icon">🇺🇸</span>
+                <span id="lang-label">EN</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Bento Grid Container -->
+    <main class="w-full max-w-6xl grid grid-cols-1 md:grid-cols-12 gap-6 z-10 relative">
+        
+        <!-- Left Column: Profile, Status & Connection Info (Col span 4) -->
+        <aside class="md:col-span-4 flex flex-col gap-6">
+            <!-- Profile Card with Dither Header Texture -->
+            <div class="bento-card p-6 flex flex-col items-center text-center relative overflow-hidden">
+                <div class="dither-header absolute top-0 inset-x-0 h-20" style="background: linear-gradient(180deg, var(--accent-light) 0%, transparent 100%);"></div>
+                
+                <div class="w-16 h-16 rounded-[4px] flex items-center justify-center mb-3 z-10 relative" style="background: var(--bg-card); border: 2px solid var(--accent); color: var(--accent);">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                </div>
+                <h1 class="text-xl font-display font-bold tracking-tight z-10 mb-1" style="color: var(--text-primary);">__USER_NAME__</h1>
+                <p class="text-xs font-mono z-10 mb-4 px-2 py-0.5 rounded-[4px]" style="color: var(--text-muted); background: var(--bg-card-inner); border: 1px solid var(--border-inner);">__USER_ID__</p>
+                <div class="z-10 w-full">
+                    <span id="status-badge" class="px-4 py-1.5 rounded-[4px] text-xs font-mono font-bold inline-block w-full uppercase tracking-wider text-center">Active</span>
+                </div>
+            </div>
+
+            <!-- Expiry & Connection Info -->
+            <div class="bento-card p-6">
+                <h2 class="text-xs font-display font-bold uppercase tracking-widest text-secondary mb-4 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    <span data-i18n="expDate">Expiration Date</span>
+                </h2>
+                <div class="flex flex-col gap-1">
+                    <span class="text-xl font-display font-bold" style="color: var(--text-primary);">__EXPIRY_DATE__</span>
+                    <p class="text-xs text-muted font-medium" data-i18n="calendarLocal">Calendar Local Time</p>
+                </div>
+                <div class="mt-5 pt-4 border-t" style="border-color: var(--border-inner);">
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs font-bold text-secondary">Connection IP</span>
+                        <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-[4px]" style="background: var(--bg-card-inner); border: 1px solid var(--border-inner); color: var(--text-primary);" id="client-ip">Detecting...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Support / Help -->
+            <div class="bento-card p-6 relative overflow-hidden" style="background: linear-gradient(135deg, var(--bg-card) 0%, var(--accent-light) 100%);">
+                <h3 class="text-sm font-display font-bold flex items-center gap-2 mb-2" style="color: var(--text-primary);">
+                    <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    Help & Support
+                </h3>
+                <p class="text-xs text-secondary mb-4 leading-relaxed">Having trouble connecting? Keep your clients updated or contact support for assistance.</p>
+                <a href="https://t.me/YOUR_CHANNEL" target="_blank" rel="noopener noreferrer" class="btn-primary w-full py-2.5 text-xs font-bold flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.19-.08-.05-.19-.02-.27 0-.12.03-1.98 1.26-5.59 3.7-.53.36-1.01.54-1.44.53-.47-.01-1.38-.27-2.05-.49-.83-.27-1.49-.42-1.44-.88.03-.24.36-.48.98-.74 3.84-1.67 6.4-2.78 7.68-3.32 3.64-1.52 4.4-1.79 4.9-1.8.11 0 .36.03.49.14.11.09.14.22.15.34-.01.07-.01.16-.02.26z"/></svg>
+                    Telegram Support
+                </a>
+            </div>
+        </aside>
+
+        <!-- Right Column: Metrics & Links (Col span 8) -->
+        <section class="md:col-span-8 flex flex-col gap-6">
+            
+            <!-- Usage Metrics Row -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <!-- Total Usage Card -->
+                <div class="bento-card p-6 relative overflow-hidden">
+                    <div class="flex justify-between items-start mb-3">
+                        <p class="text-xs font-display font-bold uppercase tracking-wider text-secondary" data-i18n="totalUsage">Total Usage</p>
+                        <span class="p-1.5 rounded-[4px]" style="background: var(--bg-card-inner); border: 1px solid var(--border-inner);">
+                            <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-1.5 mb-3">
+                        <span class="text-2xl font-display font-bold" style="color: var(--text-primary);">__TOTAL_GB__</span>
+                        <span class="text-xs font-mono font-medium text-secondary">/ __LIMIT_TOTAL_GB__ GB</span>
+                    </div>
+                    __TOTAL_PROGRESS__
+                </div>
+
+                <!-- Daily Usage Card -->
+                <div class="bento-card p-6 relative overflow-hidden">
+                    <div class="flex justify-between items-start mb-3">
+                        <p class="text-xs font-display font-bold uppercase tracking-wider text-secondary" data-i18n="dailyUsage">Daily Usage</p>
+                        <span class="p-1.5 rounded-[4px]" style="background: var(--bg-card-inner); border: 1px solid var(--border-inner);">
+                            <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-1.5 mb-3">
+                        <span class="text-2xl font-display font-bold" style="color: var(--text-primary);">__DAILY_GB__</span>
+                        <span class="text-xs font-mono font-medium text-secondary">/ __LIMIT_DAILY_GB__ GB</span>
+                    </div>
+                    __DAILY_PROGRESS__
+                </div>
+            </div>
+
+            <!-- Universal Link Setup -->
+            <div class="bento-card p-6 sm:p-8">
+                <div class="flex justify-between items-end mb-6">
+                    <div>
+                        <h2 class="text-lg font-display font-bold flex items-center gap-2 mb-1" style="color: var(--text-primary);">
+                            <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg>
+                            <span data-i18n="integrationTitle">Integration Connections</span>
+                        </h2>
+                        <p class="text-xs text-secondary" data-i18n="integrationDesc">Add your preferred configuration link.</p>
+                    </div>
+                </div>
+
+                <!-- Universal Auto-Detect Link Box -->
+                <div class="bento-inner p-5 sm:p-6 border dither-border-accent relative overflow-hidden">
+                    <div class="relative z-10">
+                        <h3 class="text-sm font-display font-bold mb-2 flex items-center gap-2" style="color: var(--text-primary);">
+                            <span data-i18n="universalLink">Universal Auto-Detecting Link</span>
+                            <span class="px-2 py-0.5 rounded-[4px] text-[9px] font-mono uppercase tracking-wider font-bold" style="background: var(--color-primary); color: white;">Recommended</span>
+                        </h3>
+                        <p class="text-xs text-secondary mb-4 leading-relaxed" data-i18n="universalDesc">This URL automatically detects your client and delivers the optimal format.</p>
+                        
+                        <div class="flex flex-col sm:flex-row gap-2 w-full" dir="ltr">
+                            <input type="text" id="link-normal" value="__SYNC_NORMAL__" readonly class="input-field flex-1 px-3 py-2.5 text-xs font-mono w-full" aria-label="Universal subscription link">
+                            <div class="flex gap-2">
+                                <button onclick="copyLink('link-normal')" class="btn-primary px-4 py-2.5 text-xs font-bold shrink-0 flex justify-center items-center gap-1.5">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                                    <span data-i18n="copy">Copy</span>
+                                </button>
+                                <button onclick="showQRModal('__SYNC_NORMAL__')" class="btn-secondary px-3 py-2.5 text-xs font-bold shrink-0 flex items-center justify-center" title="Show QR Code" aria-label="Show QR Code">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Available Subscription Formats -->
+                <div class="mt-6 bento-inner p-5 sm:p-6 border dither-border-accent relative overflow-hidden">
+                    <div class="relative z-10 space-y-4">
+                        <h3 class="text-sm font-display font-bold flex items-center gap-2" style="color: var(--text-primary);">
+                            <span data-i18n="availableFormats">Available Subscription Formats</span>
+                        </h3>
+                        <p class="text-xs text-secondary leading-relaxed" data-i18n="formatsDesc">Use these links to explicitly request specific configuration formats.</p>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <!-- Raw -->
+                            <div class="p-3 rounded-[4px] border border-inner space-y-2 bg-black/[0.02] dark:bg-white/[0.02]">
+                                <div class="flex justify-between items-center" dir="ltr">
+                                    <span class="text-xs font-bold text-left" dir="ltr" style="color: var(--text-primary);">Raw Configs (Text/URI)</span>
+                                    <span class="text-[9px] font-mono uppercase tracking-wider font-bold px-1.5 py-0.5 rounded-[4px]" style="background: rgba(59, 130, 246, 0.15); color: #3B82F6;">RAW</span>
+                                </div>
+                                <div class="flex gap-1.5" dir="ltr">
+                                    <input type="text" id="link-raw-fmt" readonly class="input-field flex-1 px-2.5 py-1.5 text-xs font-mono w-full outline-none" aria-label="Raw config subscription link">
+                                    <button onclick="copyLink('link-raw-fmt')" class="px-2.5 py-1.5 rounded-[4px] text-xs font-bold bg-primary text-white flex items-center gap-1 hover:bg-blue-600 transition-colors">
+                                        <span data-i18n="copy">Copy</span>
+                                    </button>
+                                    <button onclick="showQRModal(document.getElementById('link-raw-fmt').value)" class="p-1.5 rounded-[4px] border border-inner hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center" aria-label="Show QR">
+                                        <svg class="w-3.5 h-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Base64 -->
+                            <div class="p-3 rounded-[4px] border border-inner space-y-2 bg-black/[0.02] dark:bg-white/[0.02]">
+                                <div class="flex justify-between items-center" dir="ltr">
+                                    <span class="text-xs font-bold text-left" dir="ltr" style="color: var(--text-primary);">Base64 Sub (V2Ray / Shadowrocket)</span>
+                                    <span class="text-[9px] font-mono uppercase tracking-wider font-bold px-1.5 py-0.5 rounded-[4px]" style="background: rgba(22, 163, 74, 0.15); color: #16A34A;">BASE64</span>
+                                </div>
+                                <div class="flex gap-1.5" dir="ltr">
+                                    <input type="text" id="link-base64-fmt" readonly class="input-field flex-1 px-2.5 py-1.5 text-xs font-mono w-full outline-none" aria-label="Base64 subscription link">
+                                    <button onclick="copyLink('link-base64-fmt')" class="px-2.5 py-1.5 rounded-[4px] text-xs font-bold bg-success text-white flex items-center gap-1 hover:bg-green-700 transition-colors">
+                                        <span data-i18n="copy">Copy</span>
+                                    </button>
+                                    <button onclick="showQRModal(document.getElementById('link-base64-fmt').value)" class="p-1.5 rounded-[4px] border border-inner hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center" aria-label="Show QR">
+                                        <svg class="w-3.5 h-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Singbox -->
+                            <div class="p-3 rounded-[4px] border border-inner space-y-2 bg-black/[0.02] dark:bg-white/[0.02]">
+                                <div class="flex justify-between items-center" dir="ltr">
+                                    <span class="text-xs font-bold text-left" dir="ltr" style="color: var(--text-primary);">Sing-box Subscription (JSON)</span>
+                                    <span class="text-[9px] font-mono uppercase tracking-wider font-bold px-1.5 py-0.5 rounded-[4px]" style="background: rgba(217, 119, 6, 0.15); color: #D97706;">SINGBOX</span>
+                                </div>
+                                <div class="flex gap-1.5" dir="ltr">
+                                    <input type="text" id="link-singbox-fmt" readonly class="input-field flex-1 px-2.5 py-1.5 text-xs font-mono w-full outline-none" aria-label="Sing-box subscription link">
+                                    <button onclick="copyLink('link-singbox-fmt')" class="px-2.5 py-1.5 rounded-[4px] text-xs font-bold bg-warning text-white flex items-center gap-1 hover:bg-amber-700 transition-colors">
+                                        <span data-i18n="copy">Copy</span>
+                                    </button>
+                                    <button onclick="showQRModal(document.getElementById('link-singbox-fmt').value)" class="p-1.5 rounded-[4px] border border-inner hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center" aria-label="Show QR">
+                                        <svg class="w-3.5 h-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Clash -->
+                            <div class="p-3 rounded-[4px] border border-inner space-y-2 bg-black/[0.02] dark:bg-white/[0.02]">
+                                <div class="flex justify-between items-center" dir="ltr">
+                                    <span class="text-xs font-bold text-left" dir="ltr" style="color: var(--text-primary);">Clash Subscription (YAML)</span>
+                                    <span class="text-[9px] font-mono uppercase tracking-wider font-bold px-1.5 py-0.5 rounded-[4px]" style="background: rgba(139, 92, 246, 0.15); color: #8B5CF6;">CLASH</span>
+                                </div>
+                                <div class="flex gap-1.5" dir="ltr">
+                                    <input type="text" id="link-clash-fmt" readonly class="input-field flex-1 px-2.5 py-1.5 text-xs font-mono w-full outline-none" aria-label="Clash subscription link">
+                                    <button onclick="copyLink('link-clash-fmt')" class="px-2.5 py-1.5 rounded-[4px] text-xs font-bold bg-secondary text-white flex items-center gap-1 hover:bg-purple-700 transition-colors">
+                                        <span data-i18n="copy">Copy</span>
+                                    </button>
+                                    <button onclick="showQRModal(document.getElementById('link-clash-fmt').value)" class="p-1.5 rounded-[4px] border border-inner hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center" aria-label="Show QR">
+                                        <svg class="w-3.5 h-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- v2rayN JSON -->
+                            <div class="p-3 rounded-[4px] border border-inner space-y-2 bg-black/[0.02] dark:bg-white/[0.02] md:col-span-2">
+                                <div class="flex justify-between items-center" dir="ltr">
+                                    <span class="text-xs font-bold text-left" dir="ltr" style="color: var(--text-primary);">v2rayN Subscription (JSON)</span>
+                                    <span class="text-[9px] font-mono uppercase tracking-wider font-bold px-1.5 py-0.5 rounded-[4px]" style="background: rgba(59, 130, 246, 0.15); color: #3B82F6;">V2RAYN</span>
+                                </div>
+                                <div class="flex gap-1.5" dir="ltr">
+                                    <input type="text" id="link-v2rayn-fmt" readonly class="input-field flex-1 px-2.5 py-1.5 text-xs font-mono w-full outline-none" aria-label="v2rayN JSON subscription link">
+                                    <button onclick="copyLink('link-v2rayn-fmt')" class="px-2.5 py-1.5 rounded-[4px] text-xs font-bold bg-primary text-white flex items-center gap-1 hover:bg-blue-600 transition-colors">
+                                        <span data-i18n="copy">Copy</span>
+                                    </button>
+                                    <button onclick="showQRModal(document.getElementById('link-v2rayn-fmt').value)" class="p-1.5 rounded-[4px] border border-inner hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center" aria-label="Show QR">
+                                        <svg class="w-3.5 h-3.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- One-Click Import -->
+                <div class="mt-6">
+                    <h4 class="text-xs font-display font-bold uppercase tracking-wider text-secondary mb-3 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        <span data-i18n="oneClickImport">One-Click Import</span>
+                    </h4>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <a id="v2rayng-link" href="v2rayng://install-sub?url=__SYNC_NORMAL__&name=__USER_NAME__" class="app-btn p-2.5 flex items-center justify-center gap-1.5 text-xs">
+                            <span>v2rayNG</span>
+                            <svg class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                        </a>
+                        <a href="v2rayn://install-sub?url=__SYNC_NORMAL__&name=__USER_NAME__" class="app-btn p-2.5 flex items-center justify-center gap-1.5 text-xs">
+                            <span>v2rayN</span>
+                            <svg class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                        </a>
+                        <a href="shadowrocket://add/sub://__SYNC_NORMAL_BASE64__?title=__USER_NAME__" class="app-btn p-2.5 flex items-center justify-center gap-1.5 text-xs">
+                            <span>Shadowrocket</span>
+                            <svg class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                        </a>
+                        <a href="streisand://import/__SYNC_NORMAL__" class="app-btn p-2.5 flex items-center justify-center gap-1.5 text-xs">
+                            <span>Streisand</span>
+                            <svg class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Raw Content Retrieval -->
+                <div class="mt-6 pt-4 border-t border-inner flex flex-col sm:flex-row justify-between items-center gap-3">
+                    <div class="text-xs text-secondary">
+                        Advanced users can retrieve raw config blocks manually.
+                    </div>
+                    <div class="flex gap-2 w-full sm:w-auto">
+                        <button onclick="fetchDecodedRawContent()" class="btn-secondary w-full sm:w-auto px-4 py-2 text-xs font-bold flex justify-center items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
+                            <span data-i18n="parsedContent">Retrieve Raw Content</span>
+                        </button>
+                        <input type="text" id="link-raw" value="__SYNC_RAW__" class="hidden">
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- QR Modal -->
+    <div id="qr-modal" class="fixed inset-0 modal-overlay z-50 hidden items-center justify-center p-4 transition-opacity duration-200 opacity-0" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+        <div class="modal-card max-w-sm w-full p-6 relative shadow-xl transform scale-95 transition-transform duration-200">
+            <button onclick="closeQRModal()" class="absolute top-4 right-4 p-1.5 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors" aria-label="Close modal">
+                <svg class="w-5 h-5 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            <h3 class="text-base font-display font-bold mb-4 text-center" style="color: var(--text-primary);" id="qr-title">Scan QR Code</h3>
+            <div class="bg-white p-3 rounded-[4px] border border-inner mb-4 mx-auto w-fit">
+                <img id="qr-img" src="" alt="QR Code" class="w-48 h-48 sm:w-52 sm:h-52">
+            </div>
+            <p id="qr-text" class="text-xs text-center text-secondary font-mono break-all mb-4 px-2 bg-black/5 dark:bg-white/5 py-2 rounded-[4px] border border-inner"></p>
+            <button onclick="closeQRModal()" class="btn-primary w-full py-2.5 font-bold" data-i18n="close">Close</button>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-8 left-1/2 -translate-x-1/2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2 rounded-[4px] border border-slate-700 dark:border-slate-300 shadow-lg font-bold text-xs z-50 transition-all transform -translate-y-4 opacity-0 pointer-events-none flex items-center gap-2">
+        <svg class="w-4 h-4 text-success" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        <span>Notification</span>
+    </div>
+
+    <script>
+        const I18N = {
+            en: {
+                totalUsage: 'Total Usage',
+                dailyUsage: 'Daily Usage',
+                expDate: 'Expiration Date',
+                calendarLocal: 'Calendar Local',
+                unlimitedPlan: 'Unlimited Plan',
+                noDailyLimit: 'No Daily Limit',
+                integrationTitle: 'Integration Connections',
+                integrationDesc: 'Add the correct configuration link based on your preferred format below.',
+                universalLink: 'Universal Auto-Detecting Link',
+                universalDesc: 'This URL automatically detects your client and delivers the optimal format.',
+                oneClickImport: 'One-Click Import',
+                copy: 'Copy',
+                copyRaw: 'Copy Raw URL',
+                qr: 'QR',
+                parsedContent: 'Retrieve Raw Content',
+                close: 'Close',
+                qrTitle: 'Scan QR Code',
+                copied: 'Copied to clipboard!',
+                decodedCopied: 'Decoded links copied!',
+                decodedError: 'Error fetching content',
+                used: '% Used',
+                active: 'Active',
+                paused: 'Paused',
+                expired: 'Expired',
+                limitExceeded: 'Limit Exceeded',
+                dailyLimitExceeded: 'Daily Limit Exceeded',
+                availableFormats: 'Available Subscription Formats',
+                formatsDesc: 'Use these links to explicitly request specific configuration formats.'
+            },
+            fa: {
+                totalUsage: 'مصرف کل',
+                dailyUsage: 'مصرف روزانه',
+                expDate: 'تاریخ انقضا',
+                calendarLocal: 'زمان محلی',
+                unlimitedPlan: 'طرح نامحدود',
+                noDailyLimit: 'بدون محدودیت روزانه',
+                integrationTitle: 'لینک‌های اتصال',
+                integrationDesc: 'لینک پیکربندی مورد نظر خود را اضافه کنید.',
+                universalLink: 'لینک خودکار',
+                universalDesc: 'این لینک کلاینت شما را شناسایی و بهترین فرمت را ارسال می‌کند.',
+                oneClickImport: 'وارد کردن با یک کلیک',
+                copy: 'کپی',
+                copyRaw: 'کپی لینک خام',
+                qr: 'QR',
+                parsedContent: 'دریافت متن خام',
+                close: 'بستن',
+                qrTitle: 'اسکن کد QR',
+                copied: 'کپی شد!',
+                decodedCopied: 'لینک‌ها کپی شد!',
+                decodedError: 'خطا در دریافت',
+                used: '% مصرف',
+                active: 'فعال',
+                paused: 'متوقف',
+                expired: 'منقضی',
+                limitExceeded: 'از حد مجاز رد شده',
+                dailyLimitExceeded: 'از حد روزانه رد شده',
+                availableFormats: 'فرمت‌های اشتراک در دسترس',
+                formatsDesc: 'از این لینک‌ها برای درخواست مستقیم فرمت‌های خاص پیکربندی استفاده کنید.'
+            }
+        };
+
+        let currentLang = 'en';
+        let isDark = true;
+
+        function applyTheme() {
+            const root = document.documentElement;
+            const themeLabel = document.getElementById('theme-label');
+            if (isDark) {
+                root.classList.add('dark');
+                document.getElementById('theme-icon').textContent = '☀️';
+                if (themeLabel) themeLabel.textContent = currentLang === 'fa' ? 'روشن' : 'Light';
+            } else {
+                root.classList.remove('dark');
+                document.getElementById('theme-icon').textContent = '🌙';
+                if (themeLabel) themeLabel.textContent = currentLang === 'fa' ? 'تاریک' : 'Dark';
+            }
+            try { localStorage.setItem('sub-theme', isDark ? 'dark' : 'light'); } catch(e) {}
+        }
+
+        function applyLang() {
+            const t = I18N[currentLang];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (t[key]) el.textContent = t[key];
+            });
+            if (currentLang === 'fa') {
+                document.documentElement.setAttribute('dir', 'rtl');
+                document.documentElement.setAttribute('lang', 'fa');
+                document.getElementById('lang-icon').textContent = '🇮🇷';
+                document.getElementById('lang-label').textContent = 'FA';
+            } else {
+                document.documentElement.setAttribute('dir', 'ltr');
+                document.documentElement.setAttribute('lang', 'en');
+                document.getElementById('lang-icon').textContent = '🇺🇸';
+                document.getElementById('lang-label').textContent = 'EN';
+            }
+            initStatusBadge();
+            try { localStorage.setItem('sub-lang', currentLang); } catch(e) {}
+        }
+
+        function toggleTheme() {
+            isDark = !isDark;
+            applyTheme();
+        }
+
+        function toggleLang() {
+            currentLang = currentLang === 'en' ? 'fa' : 'en';
+            applyLang();
+            applyTheme();
+        }
+
+        function initStatusBadge() {
+            const badge = document.getElementById('status-badge');
+            if (!badge) return;
+            const t = I18N[currentLang];
+            const map = {
+                active: { label: t.active || 'Active', bg: 'var(--green-bg)', border: 'var(--green-border)', color: 'var(--green-text)' },
+                paused: { label: t.paused || 'Paused', bg: 'var(--amber-bg)', border: 'var(--amber-border)', color: 'var(--amber-text)' },
+                expired: { label: t.expired || 'Expired', bg: 'var(--red-bg)', border: 'var(--red-border)', color: 'var(--red-text)' },
+                limit: { label: t.limitExceeded || 'Limit Exceeded', bg: 'var(--red-bg)', border: 'var(--red-border)', color: 'var(--red-text)' },
+                dailyLimit: { label: t.dailyLimitExceeded || 'Daily Limit Exceeded', bg: 'var(--red-bg)', border: 'var(--red-border)', color: 'var(--red-text)' }
+            };
+            const s = map['__STATUS_CODE__'] || map.active;
+            badge.textContent = s.label;
+            badge.style.background = s.bg;
+            badge.style.borderColor = s.border;
+            badge.style.color = s.color;
+            badge.style.border = '1px solid ' + s.border;
+        }
+
+        function safeBtoa(str) {
+            try {
+                return btoa(unescape(encodeURIComponent(str)));
+            } catch(e) {
+                try { return btoa(str); } catch(_) { return ''; }
+            }
+        }
+
+        function safeAtob(str) {
+            try {
+                return decodeURIComponent(escape(atob(str)));
+            } catch(e) {
+                try { return atob(str); } catch(_) { return str; }
+            }
+        }
+
+        function copyLink(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.select();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(el.value).then(() => {
+                    showToast(I18N[currentLang].copied);
+                }).catch(() => {
+                    document.execCommand('copy');
+                    showToast(I18N[currentLang].copied);
+                });
+            } else {
+                document.execCommand('copy');
+                showToast(I18N[currentLang].copied);
+            }
+        }
+
+        function resolveSubscriptionUrl() {
+            let normalLink = '__SYNC_NORMAL__';
+            if (!normalLink || normalLink.includes('__SYNC_') || normalLink.includes('__')) {
+                const currentUrl = new URL(window.location.href);
+                const reserved = ['sync', 'sub', 'subscription', 'dash', 'api', 'tg', 'deploy', 'docs', 'wiki', 'help', 'index', 'dashboard'];
+                const subParam = currentUrl.searchParams.get('sub') || currentUrl.searchParams.get('user') || currentUrl.searchParams.get('token') || currentUrl.searchParams.get('id');
+                let pathClean = currentUrl.pathname;
+                if (pathClean.endsWith('.html')) pathClean = pathClean.slice(0, -5);
+
+                if (subParam && !reserved.includes(subParam.toLowerCase().trim())) {
+                    normalLink = currentUrl.origin + '/sync?sub=' + encodeURIComponent(subParam);
+                } else if (pathClean.startsWith('/sub/')) {
+                    const subName = pathClean.slice(5);
+                    normalLink = subName && !reserved.includes(subName.toLowerCase().trim())
+                        ? currentUrl.origin + '/sync?sub=' + encodeURIComponent(subName)
+                        : currentUrl.origin + '/sync';
+                } else if (pathClean.startsWith('/subscription/')) {
+                    const subName = pathClean.slice(14);
+                    normalLink = subName && !reserved.includes(subName.toLowerCase().trim())
+                        ? currentUrl.origin + '/sync?sub=' + encodeURIComponent(subName)
+                        : currentUrl.origin + '/sync';
+                } else if (pathClean !== '/' && pathClean !== '/subscription' && pathClean !== '/sub' && pathClean !== '/sync') {
+                    const subName = pathClean.slice(1);
+                    normalLink = subName && !reserved.includes(subName.toLowerCase().trim())
+                        ? currentUrl.origin + '/sync?sub=' + encodeURIComponent(subName)
+                        : currentUrl.origin + '/sync';
+                } else {
+                    normalLink = currentUrl.origin + '/sync';
+                }
+            }
+            return normalLink;
+        }
+
+        async function fetchDecodedRawContent() {
+            try {
+                const rawInput = document.getElementById('link-raw');
+                let rawUrl = rawInput ? rawInput.value : '';
+                if (!rawUrl || rawUrl.includes('__SYNC_') || rawUrl.includes('__')) {
+                    const normalLink = resolveSubscriptionUrl();
+                    rawUrl = normalLink + (normalLink.includes('?') ? '&flag=raw' : '?flag=raw');
+                }
+                const res = await fetch(rawUrl);
+                if(!res.ok) throw new Error('Status ' + res.status);
+                const textVal = await res.text();
+                let decodedText = textVal;
+                if (!textVal.startsWith('vless://') && !textVal.startsWith('trojan://') && !textVal.startsWith('vmess://') && !textVal.startsWith('ss://')) {
+                    decodedText = safeAtob(textVal.trim());
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(decodedText);
+                } else {
+                    const temp = document.createElement('textarea');
+                    temp.value = decodedText;
+                    document.body.appendChild(temp);
+                    temp.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(temp);
+                }
+                showToast(I18N[currentLang].decodedCopied);
+            } catch(e) {
+                showToast(I18N[currentLang].decodedError + ': ' + e.message);
+            }
+        }
+
+        function showQRModal(url) {
+            const t = I18N[currentLang];
+            document.getElementById('qr-title').innerText = t.qrTitle;
+            document.getElementById('qr-text').innerText = url;
+            document.getElementById('qr-img').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(url);
+            
+            const modal = document.getElementById('qr-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            
+            setTimeout(() => {
+                modal.style.opacity = '1';
+                modal.querySelector('.modal-card').style.transform = 'scale(1)';
+            }, 10);
+        }
+
+        function closeQRModal() {
+            const modal = document.getElementById('qr-modal');
+            modal.style.opacity = '0';
+            modal.querySelector('.modal-card').style.transform = 'scale(0.95)';
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }, 200);
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            if (!t) return;
+            const span = t.querySelector('span');
+            if (span) span.textContent = msg;
+            else t.textContent = msg;
+            t.style.opacity = '1';
+            t.style.transform = 'translate(-50%, 0)';
+            setTimeout(() => { 
+                t.style.opacity = '0'; 
+                t.style.transform = 'translate(-50%, -16px)';
+            }, 2500);
+        }
+
+        fetch('https://api.ipify.org?format=json')
+            .then(r => r.json())
+            .then(data => {
+                let ipEl = document.getElementById('client-ip');
+                if(ipEl) ipEl.textContent = data.ip;
+            }).catch(e => {
+                let ipEl = document.getElementById('client-ip');
+                if(ipEl) ipEl.textContent = 'Unknown';
+            });
+
+        async function hydrateFromApi() {
+            if (!document.body.innerHTML.includes('__USER_NAME__') && !document.body.innerHTML.includes('__SYNC_NORMAL__')) {
+                return;
+            }
+            try {
+                const normalLink = resolveSubscriptionUrl();
+                const jsonUrl = normalLink + (normalLink.includes('?') ? '&flag=json' : '?flag=json');
+                const res = await fetch(jsonUrl);
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data || !data.userName) return;
+
+                const mainEl = document.querySelector('main');
+                if (mainEl) {
+                    mainEl.innerHTML = mainEl.innerHTML
+                        .replace(/__USER_NAME__/g, data.userName || 'Default')
+                        .replace(/__USER_ID__/g, data.userId || '00000000-0000-0000-0000-000000000000')
+                        .replace(/__EXPIRY_DATE__/g, data.expiryDate || 'Unlimited')
+                        .replace(/__STATUS_CODE__/g, data.statusCode || 'active')
+                        .replace(/__TOTAL_GB__/g, data.totalGb || '0.00')
+                        .replace(/__LIMIT_TOTAL_GB__/g, data.limitTotalGb || 'Unlimited')
+                        .replace(/__LIMIT_GB__/g, data.limitTotalGb || 'Unlimited')
+                        .replace(/__DAILY_GB__/g, data.dailyGb || '0.00')
+                        .replace(/__LIMIT_DAILY_GB__/g, data.limitDailyGb || 'Unlimited')
+                        .replace(/__SYNC_NORMAL_BASE64__/g, data.syncNormalBase64 || safeBtoa(normalLink))
+                        .replace(/__SYNC_NORMAL__/g, data.syncNormal || normalLink)
+                        .replace(/__SYNC_RAW__/g, data.syncRaw || (normalLink + '&flag=raw'));
+                }
+
+                applyTheme();
+                applyLang();
+                setupInputs(data.syncNormal || normalLink, data.userName || 'Default');
+            } catch (e) {}
+        }
+
+        function setupInputs(normalLink, userName) {
+            document.querySelectorAll('a').forEach(a => {
+                if(a.href.includes('__SYNC_NORMAL_BASE64__')) {
+                    a.href = a.href.replace('__SYNC_NORMAL_BASE64__', safeBtoa(normalLink));
+                }
+            });
+
+            const v2rayngLink = document.getElementById('v2rayng-link');
+            if (v2rayngLink) {
+                const base64Url = normalLink + (normalLink.includes('?') ? '&flag=base64' : '?flag=base64');
+                v2rayngLink.href = 'v2rayng://install-sub?url=' + encodeURIComponent(base64Url) + '&name=' + encodeURIComponent(userName);
+            }
+
+            const normalInput = document.getElementById('link-normal');
+            const rawFmtInput = document.getElementById('link-raw-fmt');
+            const base64Input = document.getElementById('link-base64-fmt');
+            const singboxInput = document.getElementById('link-singbox-fmt');
+            const clashInput = document.getElementById('link-clash-fmt');
+            const v2raynInput = document.getElementById('link-v2rayn-fmt');
+            const rawHiddenInput = document.getElementById('link-raw');
+
+            if (normalInput) normalInput.value = normalLink;
+            if (rawFmtInput) rawFmtInput.value = normalLink + (normalLink.includes('?') ? '&flag=raw' : '?flag=raw');
+            if (base64Input) base64Input.value = normalLink + (normalLink.includes('?') ? '&flag=base64' : '?flag=base64');
+            if (singboxInput) singboxInput.value = normalLink + (normalLink.includes('?') ? '&flag=singbox' : '?flag=singbox');
+            if (clashInput) clashInput.value = normalLink + (normalLink.includes('?') ? '&flag=clash' : '?flag=clash');
+            if (v2raynInput) v2raynInput.value = normalLink + (normalLink.includes('?') ? '&flag=vjson' : '?flag=vjson');
+            if (rawHiddenInput) rawHiddenInput.value = normalLink + (normalLink.includes('?') ? '&flag=raw' : '?flag=raw');
+        }
+
+        (function init() {
+            try {
+                const savedTheme = localStorage.getItem('sub-theme');
+                if (savedTheme) isDark = savedTheme === 'dark';
+            } catch(e) {}
+            try {
+                const savedLang = localStorage.getItem('sub-lang');
+                if (savedLang && I18N[savedLang]) currentLang = savedLang;
+            } catch(e) {}
+            applyTheme();
+            applyLang();
+
+            const normalLink = resolveSubscriptionUrl();
+            setupInputs(normalLink, '__USER_NAME__');
+
+            hydrateFromApi();
+        })();
+    </script>
+</body>
+</html>

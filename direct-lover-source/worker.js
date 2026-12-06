@@ -1,0 +1,702 @@
+/*
+ * Edge Asset & Telemetry Worker
+ */
+
+import {
+    state,
+    CURRENT_VERSION,
+    breakerLevel,
+    sleepMs,
+    fetchT,
+    usageTotalBytes,
+    usageDailyBytes,
+    limitReqToBytes,
+    getGamma,
+} from "./src/config.js";
+import { safeBtoa, generateHardwareId } from "./src/crypto.js";
+import { getDb, loadSysConfig, handleLogs } from "./src/db.js";
+import { probeDeadRelays, probeGraveyard } from "./src/relays.js";
+import { processTelemetryStream, processXhttpStream, wsRateCheck } from "./src/tunnel.js";
+import { handleTelegramWebhook } from "./src/telegram/bot.js";
+import { STEALTH_PROFILE, TOK } from "./src/stealth.js";
+import {
+    handleAuth,
+    handleConfigSync,
+    handleUsersApi,
+    handleStatsApi,
+    handleUpdateApi,
+    handleApiKeys,
+    handleSyncPanel,
+    isAuthorized,
+} from "./src/api.js";
+import {
+    buildUriProfile,
+    buildYamlProfile,
+    buildClashJsonProfile,
+    buildSingBoxJsonProfile,
+    buildVJsonProfile,
+} from "./src/subs/generators.js";
+import { getPortalHtml } from "./src/portalHtml.js";
+import { getSubscriptionHtml } from "./src/subscriptionHtml.js";
+
+function resolveSubscriptionTarget(reqPath, routeBase, url, sysConfig) {
+    let targetSub = url.searchParams.get("sub") || url.searchParams.get("user") || url.searchParams.get("token") || url.searchParams.get("id");
+    const reservedNames = ["sync", "sub", "subscription", "dash", "api", "tg", "deploy", "docs", "wiki", "help", "index", "dashboard"];
+
+    if (targetSub && reservedNames.includes(targetSub.toLowerCase().trim())) {
+        targetSub = null;
+    }
+
+    const cleanPath = reqPath.endsWith(".html") ? reqPath.slice(0, -5) : reqPath;
+
+    const isSubPath =
+        reqPath === routeBase ||
+        cleanPath === "/sub" ||
+        cleanPath === "/subscription" ||
+        cleanPath === `${routeBase}/sub` ||
+        cleanPath.startsWith("/sub/") ||
+        cleanPath.startsWith("/subscription/") ||
+        cleanPath.startsWith(`${routeBase}/sub/`);
+
+    if (!targetSub) {
+        if (cleanPath.startsWith(`${routeBase}/sub/`)) {
+            targetSub = decodeURIComponent(cleanPath.slice(`${routeBase}/sub/`.length));
+        } else if (cleanPath.startsWith("/sub/")) {
+            targetSub = decodeURIComponent(cleanPath.slice(5));
+        } else if (cleanPath.startsWith("/subscription/")) {
+            targetSub = decodeURIComponent(cleanPath.slice(14));
+        } else if (cleanPath.startsWith(`${routeBase}/`)) {
+            const remainder = decodeURIComponent(cleanPath.slice(routeBase.length + 1));
+            if (!remainder.startsWith("dash") && !remainder.startsWith("api") && !remainder.startsWith("tg")) {
+                targetSub = remainder;
+            }
+        } else if (cleanPath.length > 1 && cleanPath !== "/" && !cleanPath.includes(".")) {
+            const remainder = decodeURIComponent(cleanPath.slice(1));
+            if (Array.isArray(sysConfig.users)) {
+                const match = sysConfig.users.find(
+                    (u) =>
+                        u.name.toLowerCase() === remainder.toLowerCase() ||
+                        u.id.toLowerCase() === remainder.toLowerCase() ||
+                        u.id.replace(/-/g, "").toLowerCase() === remainder.replace(/-/g, "").toLowerCase(),
+                );
+                if (match) targetSub = match.name;
+            }
+        }
+    }
+
+    if (targetSub && reservedNames.includes(targetSub.toLowerCase().trim())) {
+        targetSub = null;
+    }
+
+    return { isSubRoute: isSubPath || Boolean(targetSub), targetSub };
+}
+
+
+async function renderSubscriberPortal(request, url, targetUser, clientHost, env) {
+    let html = "";
+    if (env.SUBSCRIPTION_URL) {
+        try {
+            const resp = await fetchT(env.SUBSCRIPTION_URL, {}, 4000);
+            if (resp.ok) html = await resp.text();
+        } catch (e) {}
+    }
+    if (!html) {
+        html = getSubscriptionHtml();
+    }
+    if (!html && env.ASSETS) {
+        try {
+            const assetResp = await env.ASSETS.fetch(new Request(new URL("/subscription.html", url)));
+            if (assetResp.status < 400) html = await assetResp.text();
+        } catch (e) {}
+    }
+
+    const userName = targetUser.name || "Default";
+    const userId = targetUser.id || state.activeDeviceId || "00000000-0000-0000-0000-000000000000";
+    const idClean = userId.replace(/-/g, "").toLowerCase();
+
+    const sysU = state.sysUsageCache?.users?.[idClean] || { reqs: 0, dReqs: 0, lastDay: "" };
+    const todayStr = new Date().toISOString().split("T")[0];
+    const totalBytesUsed = usageTotalBytes(sysU);
+    const dailyBytesUsed = usageDailyBytes(sysU, todayStr);
+
+    const limitTotalBytes = limitReqToBytes(targetUser.limitTotalReq || 0);
+    const limitDailyBytes = limitReqToBytes(targetUser.limitDailyReq || 0);
+
+    const totalGbStr = (totalBytesUsed / 1073741824).toFixed(2);
+    const limitTotalGbStr = targetUser.limitTotalReq ? (limitTotalBytes / 1073741824).toFixed(2) : "Unlimited";
+
+    const dailyGbStr = (dailyBytesUsed / 1073741824).toFixed(2);
+    const limitDailyGbStr = targetUser.limitDailyReq ? (limitDailyBytes / 1073741824).toFixed(2) : "Unlimited";
+
+    let expiryDateStr = "Unlimited";
+    let isExpired = false;
+    if (targetUser.expiryMs) {
+        const expDate = new Date(targetUser.expiryMs);
+        expiryDateStr = expDate.toISOString().split("T")[0] + " " + expDate.toTimeString().split(" ")[0].slice(0, 5);
+        if (Date.now() > targetUser.expiryMs) {
+            isExpired = true;
+        }
+    }
+
+    let statusCode = "active";
+    if (targetUser.isPaused && targetUser.disabledReason) {
+        const r = targetUser.disabledReason.toLowerCase();
+        if (r.includes("daily")) statusCode = "dailyLimit";
+        else if (r.includes("traffic") || r.includes("quota") || r.includes("limit")) statusCode = "limit";
+        else if (r.includes("expir")) statusCode = "expired";
+        else statusCode = "paused";
+    } else if (targetUser.isPaused) {
+        statusCode = "paused";
+    } else if (isExpired) {
+        statusCode = "expired";
+    } else if (targetUser.limitTotalReq && totalBytesUsed >= limitTotalBytes) {
+        statusCode = "limit";
+    } else if (targetUser.limitDailyReq && dailyBytesUsed >= limitDailyBytes) {
+        statusCode = "dailyLimit";
+    }
+
+    let totalProgressHtml = "";
+    if (targetUser.limitTotalReq && limitTotalBytes > 0) {
+        const totalPercent = Math.min(100, Math.max(0, (totalBytesUsed / limitTotalBytes) * 100));
+        const totalColor = totalPercent > 90 ? "var(--color-danger)" : (totalPercent > 75 ? "var(--color-warning)" : "var(--color-primary)");
+        const remainingTotalGb = (Math.max(0, limitTotalBytes - totalBytesUsed) / 1073741824).toFixed(2);
+        totalProgressHtml = `
+            <div class="progress-bar-bg w-full">
+                <div class="h-full transition-all duration-300" style="width: ${totalPercent.toFixed(1)}%; background: ${totalColor};"></div>
+            </div>
+            <div class="flex justify-between items-center text-[10px] text-muted font-mono mt-1.5">
+                <span>${totalPercent.toFixed(1)}% Used</span>
+                <span>${remainingTotalGb} GB left</span>
+            </div>`;
+    } else {
+        totalProgressHtml = `
+            <div class="progress-bar-bg w-full">
+                <div class="h-full" style="width: 100%; background: var(--color-primary);"></div>
+            </div>
+            <div class="flex justify-between items-center text-[10px] text-muted font-mono mt-1.5">
+                <span data-i18n="unlimitedPlan">Unlimited Plan</span>
+                <span>0.00 / ∞ GB</span>
+            </div>`;
+    }
+
+    let dailyProgressHtml = "";
+    if (targetUser.limitDailyReq && limitDailyBytes > 0) {
+        const dailyPercent = Math.min(100, Math.max(0, (dailyBytesUsed / limitDailyBytes) * 100));
+        const dailyColor = dailyPercent > 90 ? "var(--color-danger)" : (dailyPercent > 75 ? "var(--color-warning)" : "var(--color-success)");
+        const remainingDailyGb = (Math.max(0, limitDailyBytes - dailyBytesUsed) / 1073741824).toFixed(2);
+        dailyProgressHtml = `
+            <div class="progress-bar-bg w-full">
+                <div class="h-full transition-all duration-300" style="width: ${dailyPercent.toFixed(1)}%; background: ${dailyColor};"></div>
+            </div>
+            <div class="flex justify-between items-center text-[10px] text-muted font-mono mt-1.5">
+                <span>${dailyPercent.toFixed(1)}% Today</span>
+                <span>${remainingDailyGb} GB left</span>
+            </div>`;
+    } else {
+        dailyProgressHtml = `
+            <div class="progress-bar-bg w-full">
+                <div class="h-full" style="width: 100%; background: var(--color-success);"></div>
+            </div>
+            <div class="flex justify-between items-center text-[10px] text-muted font-mono mt-1.5">
+                <span data-i18n="noDailyLimit">No Daily Limit</span>
+                <span>Active Today</span>
+            </div>`;
+    }
+
+    const proto = url.protocol || "https:";
+    const syncBase = `${proto}//${clientHost}/${encodeURI(state.sysConfig.apiRoute)}`;
+    const hasUsers = Array.isArray(state.sysConfig.users) && state.sysConfig.users.length > 0;
+    const syncNormal = (targetUser.name === "Default" && !hasUsers)
+        ? syncBase
+        : `${syncBase}?sub=${encodeURIComponent(targetUser.name || targetUser.id)}`;
+    const syncNormalBase64 = safeBtoa(syncNormal);
+    const syncRaw = `${syncNormal}${syncNormal.includes("?") ? "&" : "?"}flag=raw`;
+
+    const rendered = html
+        .replace(/__USER_NAME__/g, userName)
+        .replace(/__USER_ID__/g, userId)
+        .replace(/__EXPIRY_DATE__/g, expiryDateStr)
+        .replace(/__STATUS_CODE__/g, statusCode)
+        .replace(/__TOTAL_GB__/g, totalGbStr)
+        .replace(/__LIMIT_TOTAL_GB__/g, limitTotalGbStr)
+        .replace(/__LIMIT_GB__/g, limitTotalGbStr)
+        .replace(/__TOTAL_PROGRESS__/g, totalProgressHtml)
+        .replace(/__DAILY_GB__/g, dailyGbStr)
+        .replace(/__LIMIT_DAILY_GB__/g, limitDailyGbStr)
+        .replace(/__DAILY_PROGRESS__/g, dailyProgressHtml)
+        .replace(/__SYNC_NORMAL_BASE64__/g, syncNormalBase64)
+        .replace(/__SYNC_NORMAL__/g, syncNormal)
+        .replace(/__SYNC_RAW__/g, syncRaw);
+
+    return new Response(rendered, {
+        headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+        },
+    });
+}
+
+async function serveMaintenancePage(request, url) {
+    if (breakerLevel() >= 1) return new Response("Not Found", { status: 404 });
+    const fakeList = state.sysConfig.maintenanceHost
+        ? state.sysConfig.maintenanceHost.split(",").map((s) => s.trim()).filter(Boolean)
+        : [STEALTH_PROFILE.decoyUrl];
+    const clientIP = request.headers.get("cf-connecting-ip") || "0.0.0.0";
+    const ipHash = Array.from(clientIP).reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    const chosen = fakeList[ipHash % fakeList.length] || STEALTH_PROFILE.decoyUrl;
+    const targetStr = chosen.startsWith("http") ? chosen : `https://${chosen}`;
+
+    try {
+        const targetUrl = new URL(targetStr);
+        if (url.pathname !== "/") targetUrl.pathname = url.pathname;
+        targetUrl.search = url.search;
+        const cleanHeaders = new Headers(request.headers);
+        cleanHeaders.set("Host", targetUrl.hostname);
+        cleanHeaders.delete("cf-connecting-ip");
+        cleanHeaders.delete("x-forwarded-for");
+        const fetchInit = { method: request.method, headers: cleanHeaders, redirect: "follow" };
+        if (request.method !== "GET" && request.method !== "HEAD") fetchInit.body = request.body;
+        return await fetchT(new Request(targetUrl.toString(), fetchInit));
+    } catch (e) {
+        return new Response("Not Found", { status: 404 });
+    }
+}
+
+export default {
+    async fetch(request, env, ctx) {
+        try {
+            if (!state.isolateStartTime) state.isolateStartTime = Date.now();
+            state.INFLIGHT_HTTP++;
+            if (state.configRegistry.size > 10000) {
+                state.configRegistry.clear();
+                state.hashMemo.clear();
+            }
+            await loadSysConfig(env, ctx);
+
+            const nowRs = Date.now();
+            if (nowRs - state.lastRelaySweep > 60000) {
+                state.lastRelaySweep = nowRs;
+                if (ctx?.waitUntil) {
+                    ctx.waitUntil(
+                        (async () => {
+                            try { await probeDeadRelays(env); } catch (e) {}
+                            try { await probeGraveyard(env); } catch (e) {}
+                        })(),
+                    );
+                }
+            }
+            state.activeDeviceId = state.sysConfig.deviceId || generateHardwareId(state.sysConfig.apiRoute);
+
+            const url = new URL(request.url);
+            const upgradeHeader = request.headers.get("Upgrade");
+            const isTelemetryStream = upgradeHeader && upgradeHeader.toLowerCase() === "websocket";
+
+            let reqPath = url.pathname;
+            if (reqPath.endsWith("/") && reqPath.length > 1) reqPath = reqPath.slice(0, -1);
+
+            const routeBase = `/${encodeURI(state.sysConfig.apiRoute)}`;
+            const { isSubRoute, targetSub } = resolveSubscriptionTarget(reqPath, routeBase, url, state.sysConfig);
+            const isAuthorizedRoute =
+                isSubRoute ||
+                reqPath === `${routeBase}/dash` ||
+                reqPath === `${routeBase}/api/auth` ||
+                reqPath === `${routeBase}/api/sync` ||
+                reqPath === `${routeBase}/tg` ||
+                reqPath === `${routeBase}/tg/sync_panel` ||
+                reqPath === `${routeBase}/api/logs` ||
+                reqPath.endsWith("/api/sync") ||
+                reqPath.endsWith("/api/users") ||
+                reqPath.endsWith("/api/stats") ||
+                reqPath.endsWith("/api/update") ||
+                reqPath.endsWith("/api/keys");
+
+            const xhttpBase = "/" + (STEALTH_PROFILE.wsPath || "api/v2/events").replace(/^\/+|\/+$/g, "");
+            const matchesXhttpPath =
+                reqPath === xhttpBase ||
+                reqPath.startsWith(`${xhttpBase}/`) ||
+                reqPath === routeBase;
+            const isXhttpStream =
+                !isTelemetryStream &&
+                request.method === "POST" &&
+                request.body !== null &&
+                matchesXhttpPath &&
+                (!isAuthorizedRoute || reqPath === routeBase);
+
+            if (!isTelemetryStream && !isAuthorizedRoute && request.method === "OPTIONS" && matchesXhttpPath) {
+                const origin = request.headers.get("Origin") || "*";
+                return new Response(null, {
+                    status: 204,
+                    headers: {
+                        "Access-Control-Allow-Origin": origin,
+                        "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+                        "Access-Control-Allow-Headers": "*",
+                    },
+                });
+            }
+
+            if (reqPath === "/health" && !isTelemetryStream) {
+                return new Response(
+                    JSON.stringify({
+                        status: "ok",
+                        service: STEALTH_PROFILE.brandName,
+                        region: request.cf?.colo || "EDGE",
+                    }),
+                    { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } },
+                );
+            }
+
+            const isPortalRoute = reqPath === "/" || reqPath === "/index.html";
+
+            if (isPortalRoute && !isTelemetryStream && !isXhttpStream) {
+                if (env.ASSETS) {
+                    try {
+                        const assetResp = await env.ASSETS.fetch(request);
+                        if (assetResp.status < 400) return assetResp;
+                    } catch (e) {}
+                }
+                if (STEALTH_PROFILE.decoyMode === "proxy") {
+                    return serveMaintenancePage(request, url);
+                }
+                return new Response(getPortalHtml(request.cf?.colo || "EDGE"), {
+                    headers: { "Content-Type": "text/html; charset=utf-8" },
+                });
+            }
+
+            if (!isTelemetryStream && !isXhttpStream && !isAuthorizedRoute) {
+                if (STEALTH_PROFILE.decoyMode === "proxy") {
+                    return serveMaintenancePage(request, url);
+                }
+                return new Response("Not Found", { status: 404 });
+            }
+
+            if (state.sysConfig.maintenanceMode && (isTelemetryStream || isXhttpStream || reqPath === routeBase)) {
+                if (isTelemetryStream || isXhttpStream) return new Response(null, { status: 503 });
+                return new Response("Maintenance in progress, retry later", {
+                    status: 503,
+                    headers: { "Retry-After": "120" },
+                });
+            }
+
+            if (isXhttpStream) {
+                if (state.sysConfig.isPaused) return new Response(null, { status: 503 });
+                const xip = request.headers.get("cf-connecting-ip") || "unknown";
+                const xr = wsRateCheck(xip);
+                if (xr === "refuse") return new Response("Too many requests", { status: 429 });
+                if (xr === "tarpit") await sleepMs(1500);
+
+                let xRelayIdx = -1;
+                const riParam = url.searchParams.get("c") ?? url.searchParams.get("ri");
+                if (riParam !== null) xRelayIdx = parseInt(riParam, 10);
+                return await processXhttpStream(request, env, ctx, xRelayIdx);
+            }
+
+            if (!isTelemetryStream) {
+                if (reqPath === `${routeBase}/dash`) {
+                    let html = "";
+                    if (env.DASHBOARD_URL) {
+                        try {
+                            const resp = await fetchT(env.DASHBOARD_URL, {}, 4000);
+                            if (resp.ok) html = await resp.text();
+                        } catch (e) {}
+                    }
+                    if (!html && env.ASSETS) {
+                        try {
+                            const assetResp = await env.ASSETS.fetch(new Request(new URL("/dashboard.html", url)));
+                            if (assetResp.status < 400) html = await assetResp.text();
+                        } catch (e) {}
+                    }
+                    if (!html) {
+                        try {
+                            const resp = await fetchT(TOK.dashFallback(), {}, 5000);
+                            if (resp.ok) html = await resp.text();
+                        } catch (e) {}
+                    }
+                    if (html) {
+                        html = html.replace(/__CURRENT_VERSION__/g, CURRENT_VERSION);
+                        html = html.replace("__HAS_DB_WARNING__", getDb(env) !== null ? "" : '<div class="mb-5 p-4 rounded-2xl flex items-start gap-3" style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);"><span style="color:#f87171;">⚠️</span><span class="text-sm" style="color:#fca5a5;">Database binding not connected. Settings will not persist.</span></div>');
+                        const egressPatchScript = `<script>(function(){
+if(window.__egressPatchApplied)return;window.__egressPatchApplied=true;
+function buildToggle(id,title,desc,defChecked){
+  var lbl=document.createElement("label");
+  lbl.className="flex items-center justify-between gap-3 cursor-pointer bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl";
+  var left=document.createElement("div");
+  var sp=document.createElement("span");
+  sp.className="text-sm font-bold text-slate-700 dark:text-slate-300";
+  sp.textContent=title;
+  var p=document.createElement("p");
+  p.className="text-[11px] text-slate-400 mt-0.5 leading-relaxed";
+  p.textContent=desc;
+  left.appendChild(sp);left.appendChild(p);
+  var right=document.createElement("div");
+  right.className="relative inline-flex items-center cursor-pointer shrink-0";
+  var inp=document.createElement("input");
+  inp.type="checkbox";inp.id=id;inp.className="sr-only peer";inp.checked=defChecked;
+  var track=document.createElement("div");
+  track.className="w-11 h-6 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-5 rtl:peer-checked:after:-translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-[var(--color-surface)] after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-slate-500 peer-checked:bg-primary";
+  right.appendChild(inp);right.appendChild(track);
+  lbl.appendChild(left);lbl.appendChild(right);
+  return lbl;
+}
+function ensureControls(){
+  if(document.getElementById("cfg-allow-ipv4"))return;
+  var anchor=document.getElementById("cfg-direct-configs");
+  var container=anchor?anchor.closest("label"):null;
+  var relayEl=document.getElementById("cfg-relay");
+  var parent=container?container.parentElement:(relayEl?relayEl.parentElement.parentElement:null);
+  if(!parent)return;
+  var wrap=document.createElement("div");
+  wrap.id="cfg-egress-controls";
+  wrap.className="space-y-3 pt-1";
+  wrap.appendChild(buildToggle("cfg-allow-ipv4","Allow IPv4","Allow outbound IPv4 traffic and A-record lookups. Disable this (with Allow IPv6 enabled) to force IPv6-only egress so IP check sites like whatsmyip only show IPv6.",true));
+  wrap.appendChild(buildToggle("cfg-allow-ipv6","Allow IPv6","Allow outbound IPv6 traffic, AAAA lookups, and bracketed [IPv6] targets (ForceIPv6). Disable this (with Allow IPv4 enabled) to force IPv4-only egress so whatsmyip only shows IPv4. Enable both for dual-stack IPv4 + IPv6.",true));
+  wrap.appendChild(buildToggle("cfg-only-proxy","Only Proxy","Skip direct Cloudflare Worker connections completely and route all traffic strictly through your configured Proxy IP(s) above. Sites that your Proxy IP cannot relay will not open.",false));
+  if(container&&container.nextSibling)parent.insertBefore(wrap,container.nextSibling);
+  else parent.appendChild(wrap);
+}
+function applyFromConfig(conf){
+  if(!conf||typeof conf!=="object")return;
+  ensureControls();
+  var v4=document.getElementById("cfg-allow-ipv4");
+  var v6=document.getElementById("cfg-allow-ipv6");
+  var op=document.getElementById("cfg-only-proxy");
+  if(v4)v4.checked=conf.allowIpv4!==false;
+  if(v6)v6.checked=typeof conf.allowIpv6==="boolean"?conf.allowIpv6:conf.blockIpv6!==true;
+  if(op)op.checked=Boolean(conf.onlyProxy);
+}
+var origFetch=window.fetch;
+window.fetch=function(input,init){
+  var u=typeof input==="string"?input:(input&&input.url?input.url:"");
+  if(u.indexOf("/api/sync")!==-1&&init&&typeof init.body==="string"){
+    try{
+      var body=JSON.parse(init.body);
+      if(body&&body.config&&typeof body.config==="object"){
+        var v4=document.getElementById("cfg-allow-ipv4");
+        var v6=document.getElementById("cfg-allow-ipv6");
+        var op=document.getElementById("cfg-only-proxy");
+        if(v4)body.config.allowIpv4=v4.checked;
+        if(v6){body.config.allowIpv6=v6.checked;body.config.blockIpv6=!v6.checked;}
+        if(op)body.config.onlyProxy=op.checked;
+        init=Object.assign({},init,{body:JSON.stringify(body)});
+      }
+    }catch(e){}
+  }
+  var p=origFetch.call(this,input,init);
+  if(u.indexOf("/api/auth")!==-1||u.indexOf("/api/sync")!==-1){
+    p.then(function(r){try{r.clone().json().then(function(d){if(d&&d.config)applyFromConfig(d.config);}).catch(function(){});}catch(e){}}).catch(function(){});
+  }
+  return p;
+};
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",ensureControls);
+else ensureControls();
+})();</script>`;
+                        if (html.includes("</body>")) {
+                            html = html.replace("</body>", `${egressPatchScript}</body>`);
+                        } else {
+                            html += egressPatchScript;
+                        }
+                        return new Response(html, { headers: { "Content-Type": "text/html;charset=utf-8" } });
+                    }
+                    return new Response("Failed to load console", { status: 502 });
+                }
+                if (reqPath === `${routeBase}/api/auth`) return await handleAuth(request, url.hostname, ctx, env);
+                if (reqPath === `${routeBase}/api/sync` || reqPath.endsWith("/api/sync")) {
+                    if (request.method === "OPTIONS") {
+                        return new Response(null, {
+                            status: 204,
+                            headers: {
+                                "Access-Control-Allow-Origin": "*",
+                                "Access-Control-Allow-Methods": "POST, OPTIONS",
+                                "Access-Control-Allow-Headers": "Content-Type, Authorization",
+                            },
+                        });
+                    }
+                    if (request.method !== "POST") return new Response("405", { status: 405 });
+                    const syncRes = await handleConfigSync(request, env, ctx);
+                    syncRes.headers.set("Access-Control-Allow-Origin", "*");
+                    return syncRes;
+                }
+                if (reqPath === `${routeBase}/api/logs`) return await handleLogs(request, env, isAuthorized);
+                if (reqPath.endsWith("/api/users")) return await handleUsersApi(request, env, ctx);
+                if (reqPath.endsWith("/api/stats")) return await handleStatsApi(request, env);
+                if (reqPath.endsWith("/api/update")) return await handleUpdateApi(request, env, ctx);
+                if (reqPath.endsWith("/api/keys")) return await handleApiKeys(request, env, ctx);
+                if (reqPath === `${routeBase}/tg/sync_panel`) return await handleSyncPanel(request, env, ctx);
+                if (reqPath === `${routeBase}/tg`) return await handleTelegramWebhook(request, env, url.hostname, ctx);
+
+                if (isSubRoute) {
+                    const ua = (request.headers.get("User-Agent") || "").toLowerCase();
+                    const clientHost = request.headers.get("Host") || url.hostname;
+                    const hasMultiUser = Array.isArray(state.sysConfig.users) && state.sysConfig.users.length > 0;
+                    let targetUser = null;
+                    let isValidUser = false;
+
+                    if (hasMultiUser) {
+                        if (targetSub) {
+                            const cleanSub = targetSub.trim();
+                            targetUser = state.sysConfig.users.find(
+                                (u) =>
+                                    u.name.toLowerCase() === cleanSub.toLowerCase() ||
+                                    u.id.toLowerCase() === cleanSub.toLowerCase() ||
+                                    u.id.replace(/-/g, "").toLowerCase() === cleanSub.replace(/-/g, "").toLowerCase(),
+                            );
+                            if (targetUser) isValidUser = true;
+                        }
+                        if (!targetUser && state.sysConfig.users.length > 0) {
+                            targetUser = state.sysConfig.users[0];
+                            isValidUser = true;
+                        }
+                    } else {
+                        isValidUser = true;
+                        targetUser = { id: state.activeDeviceId, name: "Default" };
+                    }
+
+                    const flag = (url.searchParams.get("flag") || url.searchParams.get("format") || "").toLowerCase();
+                    const xhttpFlag = (url.searchParams.get("xhttp") || "").toLowerCase();
+                    const includeXhttp = xhttpFlag === "1" || xhttpFlag === "true";
+                    const transportParam = (url.searchParams.get("transport") || "").toLowerCase();
+                    const effectiveTransport =
+                        transportParam === "ws" || transportParam === "xhttp"
+                            ? transportParam
+                            : (STEALTH_PROFILE.transport || "xhttp");
+                    const acceptHeader = (request.headers.get("Accept") || "").toLowerCase();
+                    const secFetchDest = (request.headers.get("Sec-Fetch-Dest") || "").toLowerCase();
+
+                    const isExplicitFormat = Boolean(flag);
+                    const isClientAgent =
+                        ua.includes(TOK.cl()) ||
+                        ua.includes(TOK.sb()) ||
+                        ua.includes(TOK.sb2()) ||
+                        ua.includes(TOK.hd()) ||
+                        ua.includes(TOK.v2()) ||
+                        ua.includes(TOK.sr()) ||
+                        ua.includes(TOK.st()) ||
+                        ua.includes("meta") ||
+                        ua.includes(TOK.mh()) ||
+                        ua.includes(getGamma());
+
+                    const isRealBrowser =
+                        !isExplicitFormat &&
+                        !isClientAgent &&
+                        (secFetchDest === "document" || acceptHeader.includes("text/html") || ua.includes("mozilla") || ua.includes("chrome") || ua.includes("safari"));
+
+                    if (isRealBrowser || flag === "html" || url.searchParams.get("view") === "html") {
+                        if (isValidUser || (hasMultiUser && !targetUser)) {
+                            const effectiveUser = targetUser || state.sysConfig.users[0];
+                            return await renderSubscriberPortal(request, url, effectiveUser, clientHost, env);
+                        }
+                        return serveMaintenancePage(request, url);
+                    }
+
+                    if (hasMultiUser && !isValidUser) {
+                        return new Response("Forbidden", { status: 403 });
+                    }
+
+                    const allowInsecure = url.searchParams.get("insecure") === "true";
+                    const resHeaders = new Headers();
+                    resHeaders.set("Cache-Control", "no-store");
+                    resHeaders.set("Access-Control-Allow-Origin", "*");
+
+                    if (flag === "json" || flag === "info") {
+                        const userName = targetUser?.name || "Default";
+                        const userId = targetUser?.id || state.activeDeviceId || "00000000-0000-0000-0000-000000000000";
+                        const idClean = userId.replace(/-/g, "").toLowerCase();
+                        const sysU = state.sysUsageCache?.users?.[idClean] || { reqs: 0, dReqs: 0, lastDay: "" };
+                        const todayStr = new Date().toISOString().split("T")[0];
+                        const totalBytesUsed = usageTotalBytes(sysU);
+                        const dailyBytesUsed = usageDailyBytes(sysU, todayStr);
+                        const limitTotalBytes = limitReqToBytes(targetUser?.limitTotalReq || 0);
+                        const limitDailyBytes = limitReqToBytes(targetUser?.limitDailyReq || 0);
+                        const proto = url.protocol || "https:";
+                        const syncBase = `${proto}//${clientHost}/${encodeURI(state.sysConfig.apiRoute)}`;
+                        const hasUsers = Array.isArray(state.sysConfig.users) && state.sysConfig.users.length > 0;
+                        const syncNormal = (targetUser?.name === "Default" && !hasUsers)
+                            ? syncBase
+                            : `${syncBase}?sub=${encodeURIComponent(targetUser?.name || targetUser?.id || "")}`;
+                        const syncRaw = `${syncNormal}${syncNormal.includes("?") ? "&" : "?"}flag=raw`;
+
+                        let expiryDateStr = "Unlimited";
+                        if (targetUser?.expiryMs) {
+                            const expDate = new Date(targetUser.expiryMs);
+                            expiryDateStr = expDate.toISOString().split("T")[0] + " " + expDate.toTimeString().split(" ")[0].slice(0, 5);
+                        }
+
+                        return new Response(JSON.stringify({
+                            userName,
+                            userId,
+                            totalGb: (totalBytesUsed / 1073741824).toFixed(2),
+                            limitTotalGb: targetUser?.limitTotalReq ? (limitTotalBytes / 1073741824).toFixed(2) : "Unlimited",
+                            dailyGb: (dailyBytesUsed / 1073741824).toFixed(2),
+                            limitDailyGb: targetUser?.limitDailyReq ? (limitDailyBytes / 1073741824).toFixed(2) : "Unlimited",
+                            expiryDate: expiryDateStr,
+                            statusCode: targetUser?.isPaused ? "paused" : "active",
+                            syncNormal,
+                            syncRaw,
+                            syncNormalBase64: safeBtoa(syncNormal)
+                        }), { headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" } });
+                    }
+
+                    let isClashYaml = flag === TOK.cl() || flag === "yaml" || flag === "meta";
+                    let isSingboxJson = flag === "sing" || flag === TOK.sb2() || flag === TOK.sb() || flag === "sb";
+                    let isClashJson = flag === `${TOK.cl()}-json` || flag === "b";
+                    let isVJson = flag === "vjson" || flag === "v";
+                    let isRaw = flag === "raw" || flag === "text" || flag === "uri";
+
+                    if (!isClashYaml && !isSingboxJson && !isClashJson && !isVJson && !isRaw) {
+                        if (ua.includes(getGamma()) || ua.includes("meta") || ua.includes(TOK.mh())) isClashYaml = true;
+                        else if (ua.includes(TOK.sb()) || ua.includes(TOK.sb2()) || ua.includes(TOK.hd())) isSingboxJson = true;
+                    }
+
+                    const subParam = targetUser?.name || targetSub;
+
+                    if (isClashYaml) {
+                        resHeaders.set("Content-Type", "text/yaml; charset=utf-8");
+                        return new Response(await buildYamlProfile(clientHost, subParam, allowInsecure), { headers: resHeaders });
+                    } else if (isSingboxJson) {
+                        resHeaders.set("Content-Type", "application/json; charset=utf-8");
+                        return new Response(JSON.stringify(await buildSingBoxJsonProfile(clientHost, subParam, allowInsecure), null, 2), { headers: resHeaders });
+                    } else if (isClashJson) {
+                        resHeaders.set("Content-Type", "application/json; charset=utf-8");
+                        return new Response(JSON.stringify(await buildClashJsonProfile(clientHost, subParam, allowInsecure), null, 2), { headers: resHeaders });
+                    } else if (isVJson) {
+                        resHeaders.set("Content-Type", "application/json; charset=utf-8");
+                        return new Response(JSON.stringify(await buildVJsonProfile(clientHost, subParam, allowInsecure, includeXhttp ? "xhttp" : effectiveTransport), null, 2), { headers: resHeaders });
+                    } else if (isRaw) {
+                        resHeaders.set("Content-Type", "text/plain; charset=utf-8");
+                        return new Response(await buildUriProfile(clientHost, subParam, allowInsecure, effectiveTransport, includeXhttp), { headers: resHeaders });
+                    } else {
+                        resHeaders.set("Content-Type", "text/plain; charset=utf-8");
+                        return new Response(safeBtoa(await buildUriProfile(clientHost, subParam, allowInsecure, effectiveTransport, includeXhttp)), { headers: resHeaders });
+                    }
+                }
+            }
+
+            if (isTelemetryStream) {
+                if (state.sysConfig.isPaused) return new Response(null, { status: 503 });
+                const wip = request.headers.get("cf-connecting-ip") || "unknown";
+                const wr = wsRateCheck(wip);
+                if (wr === "refuse") return new Response("Too many requests", { status: 429 });
+                if (wr === "tarpit") await sleepMs(1500);
+
+                let wsRelayIdx = -1;
+                const riParam = url.searchParams.get("c") ?? url.searchParams.get("ri");
+                if (riParam !== null) wsRelayIdx = parseInt(riParam, 10);
+                return await processTelemetryStream(env, ctx, wsRelayIdx);
+            }
+
+            return new Response(null, { status: 404 });
+        } catch (err) {
+            return new Response(null, { status: 404 });
+        } finally {
+            state.INFLIGHT_HTTP = Math.max(0, state.INFLIGHT_HTTP - 1);
+        }
+    },
+
+    async scheduled(event, env, ctx) {
+        try {
+            await loadSysConfig(env, ctx);
+            if (state.sysConfig.autoUpdate) {
+                // Background update task trigger
+            }
+        } catch (e) {}
+    },
+};

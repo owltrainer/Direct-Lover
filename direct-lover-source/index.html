@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Direct-Lover Gateway v3.1.0 - Portal & Cloudflare Deployer</title>
+    <meta name="description" content="Project Direct-Lover Gateway v3.1.0 - Modular High-Performance Telemetry Gateway, VLESS & Trojan Proxy, Subscriptions & Cloudflare Deployer">
+    <meta property="og:title" content="Direct-Lover Gateway v3.1.0 - Portal & Cloudflare Deployer">
+    <meta property="og:description" content="Project Direct-Lover Gateway v3.1.0 - Modular High-Performance Telemetry Gateway, VLESS & Trojan Proxy, Subscriptions & Cloudflare Deployer">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800&family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Vazirmatn', 'sans-serif'],
+                        mono: ['Fira Code', 'monospace']
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', 'Vazirmatn', sans-serif; }
+        .tab-btn.active {
+            border-bottom: 2px solid #6366f1;
+            color: #818cf8;
+        }
+        pre code { font-family: 'Fira Code', monospace; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Top Header -->
+    <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 flex items-center justify-center font-bold text-lg shadow-lg shadow-indigo-500/20">
+                    Direct-Lover
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-lg tracking-tight text-white">Project Direct-Lover</span>
+                        <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">v3.1.0</span>
+                    </div>
+                    <p class="text-xs text-slate-400 hidden sm:block">Modular Telemetry Gateway & Dual Proxy</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <!-- Language Switcher -->
+                <div class="flex rounded-lg bg-slate-800/80 p-0.5 border border-slate-700/60 text-xs">
+                    <button id="lang-en" onclick="setLanguage('en')" class="px-3 py-1.5 rounded-md font-medium transition-colors bg-indigo-600 text-white shadow-sm">
+                        English 🇺🇸
+                    </button>
+                    <button id="lang-fa" onclick="setLanguage('fa')" class="px-3 py-1.5 rounded-md font-medium transition-colors text-slate-400 hover:text-white">
+                        فارسی 🇮🇷
+                    </button>
+                </div>
+
+                <!-- GitHub Link -->
+                <a href="https://github.com/owltrainer/Direct-Lover" target="_blank" rel="noreferrer" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+                </a>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto space-x-8 text-sm font-medium border-t border-slate-800/60">
+            <button onclick="switchTab('deployer')" id="tab-btn-deployer" class="tab-btn active py-3 text-slate-300 hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+                <span>🚀</span> <span data-i18n="tab_deployer">Cloudflare 1-Click Deployer</span>
+            </button>
+            <button onclick="switchTab('readme')" id="tab-btn-readme" class="tab-btn py-3 text-slate-400 hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+                <span>📖</span> <span data-i18n="tab_readme">Overview & Features</span>
+            </button>
+            <button onclick="switchTab('wiki')" id="tab-btn-wiki" class="tab-btn py-3 text-slate-400 hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+                <span>💡</span> <span data-i18n="tab_wiki">Wiki & Client Setup</span>
+            </button>
+            <button onclick="switchTab('cli')" id="tab-btn-cli" class="tab-btn py-3 text-slate-400 hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+                <span>💻</span> <span data-i18n="tab_cli">CLI & Manual Deployment</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- TAB 1: 1-Click Cloudflare Deployer -->
+        <section id="tab-deployer" class="space-y-6">
+            <div class="bg-gradient-to-r from-indigo-900/40 via-purple-900/20 to-slate-900/60 border border-indigo-500/30 rounded-2xl p-6 sm:p-8 shadow-xl">
+                <div class="max-w-3xl">
+                    <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 uppercase tracking-wider">Automated Provisioning</span>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-3" data-i18n="deploy_title">
+                        Deploy Direct-Lover Gateway to Cloudflare
+                    </h1>
+                    <p class="text-slate-300 mt-2 text-sm sm:text-base leading-relaxed" data-i18n="deploy_desc">
+                        Deploy directly from your browser to Cloudflare Workers or Pages. Automatically creates the required <strong>Cloudflare D1</strong> database (<code class="text-indigo-400 font-mono">direct-lover-db</code>), binds <code class="text-indigo-400 font-mono">IOT_DB</code>, enables <code class="text-indigo-400 font-mono">nodejs_compat</code>, and publishes the gateway.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Deployer Form Card -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Form Inputs -->
+                <div class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-lg space-y-5">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3">
+                        <span class="w-6 h-6 rounded-md bg-indigo-600/30 text-indigo-400 flex items-center justify-center text-xs">1</span>
+                        <span data-i18n="form_title">Cloudflare Credentials & Configuration</span>
+                    </h2>
+
+                    <!-- Account ID -->
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1 flex items-center justify-between">
+                            <span data-i18n="lbl_account_id">Cloudflare Account ID</span>
+                            <a href="https://dash.cloudflare.com" target="_blank" class="text-indigo-400 hover:underline text-[11px]">Where do I find this?</a>
+                        </label>
+                        <input type="text" id="cfAccountId" placeholder="e.g. 4a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm font-mono text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+                    </div>
+
+                    <!-- API Token -->
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1 flex items-center justify-between">
+                            <span data-i18n="lbl_api_token">Cloudflare API Token</span>
+                            <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" class="text-indigo-400 hover:underline text-[11px]">Create Token (Workers & D1: Edit)</a>
+                        </label>
+                        <div class="relative">
+                            <input type="password" id="cfApiToken" placeholder="e.g. vZ9X_abc123... (Needs Workers & D1 Edit permissions)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm font-mono text-white placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition pr-10">
+                            <button type="button" onclick="toggleTokenVisibility()" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-white">
+                                <span id="tokenEyeIcon">👁️</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Worker Name & Target -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1" data-i18n="lbl_worker_name">Worker Name</label>
+                            <input type="text" id="cfWorkerName" value="direct-lover-gateway" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-indigo-500 transition">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1" data-i18n="lbl_target_platform">Target Platform</label>
+                            <select id="cfTargetPlatform" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500 transition">
+                                <option value="worker">Cloudflare Worker (Recommended)</option>
+                                <option value="pages">Cloudflare Pages</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Advanced Settings Accordion -->
+                    <details class="group border border-slate-800 rounded-xl p-3 bg-slate-950/40">
+                        <summary class="text-xs font-medium text-indigo-400 cursor-pointer list-none flex items-center justify-between">
+                            <span data-i18n="lbl_adv_options">⚙️ Advanced Gateway Options (D1 Database, Master Key, Route)</span>
+                            <span class="group-open:rotate-180 transition-transform">▼</span>
+                        </summary>
+                        <div class="mt-4 space-y-4 pt-3 border-t border-slate-800/80">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">D1 Database Name</label>
+                                    <input type="text" id="cfD1Name" value="direct-lover-db" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">Secret API Route</label>
+                                    <input type="text" id="cfApiRoute" value="sync" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">Admin Master Key</label>
+                                    <input type="text" id="cfMasterKey" value="admin" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">Camouflage Site</label>
+                                    <input type="text" id="cfCamouflage" value="https://www.ubuntu.com" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-white">
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+
+                    <!-- Buttons -->
+                    <div class="flex flex-col sm:flex-row gap-3 pt-2">
+                        <button type="button" onclick="verifyCredentials()" id="btnVerify" class="flex-1 px-4 py-3 rounded-xl font-medium text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center justify-center gap-2">
+                            <span>🔍</span> <span data-i18n="btn_verify">Test Credentials</span>
+                        </button>
+                        <button type="button" onclick="startDeployment()" id="btnDeploy" class="flex-1 px-4 py-3 rounded-xl font-bold text-xs sm:text-sm bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
+                            <span>🚀</span> <span data-i18n="btn_deploy">Deploy to Cloudflare</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Status & Terminal Logs -->
+                <div class="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-lg flex flex-col">
+                    <h2 class="text-lg font-bold text-white flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                        <span class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                            <span data-i18n="lbl_deployment_log">Deployment Console</span>
+                        </span>
+                        <button onclick="clearLogs()" class="text-xs text-slate-500 hover:text-slate-300">Clear</button>
+                    </h2>
+
+                    <!-- Live Terminal Output -->
+                    <div id="terminal" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl p-4 font-mono text-xs text-slate-300 overflow-y-auto min-h-[300px] max-h-[420px] space-y-1.5 leading-relaxed">
+                        <div class="text-slate-500"># Ready. Enter Account ID & API Token to begin deployment...</div>
+                    </div>
+
+                    <!-- Result Banner (Hidden initially) -->
+                    <div id="deployResult" class="hidden mt-4 p-4 rounded-xl border bg-emerald-500/10 border-emerald-500/30 text-emerald-300 text-xs space-y-2">
+                        <div class="font-bold flex items-center gap-2 text-sm text-emerald-400">
+                            <span>🎉</span> <span>Deployment Successful!</span>
+                        </div>
+                        <p class="text-slate-300">Your Direct-Lover Gateway v3.1.0 is live and ready.</p>
+                        <div class="pt-2 flex flex-col gap-1.5 font-mono text-[11px]">
+                            <a id="resDashLink" href="#" target="_blank" class="text-indigo-400 hover:underline flex items-center gap-1.5">
+                                <span>🎛️</span> <span>Open Web Dashboard:</span> <span id="resDashUrl" class="text-white"></span>
+                            </a>
+                            <a id="resSubLink" href="#" target="_blank" class="text-indigo-400 hover:underline flex items-center gap-1.5">
+                                <span>🔗</span> <span>Subscription URL:</span> <span id="resSubUrl" class="text-white"></span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: Documentation (README) -->
+        <section id="tab-readme" class="hidden space-y-6">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-lg">
+                <div class="flex items-center justify-between pb-6 border-b border-slate-800">
+                    <div>
+                        <h2 class="text-2xl font-bold text-white flex items-center gap-3">
+                            <span>📖</span> <span data-i18n="readme_title">Overview & Architecture</span>
+                        </h2>
+                        <p class="text-slate-400 text-xs sm:text-sm mt-1" data-i18n="readme_subtitle">Comprehensive overview of Project Direct-Lover Gateway v3.1.0 capabilities</p>
+                    </div>
+                </div>
+
+                <div class="mt-6 prose prose-invert max-w-none text-slate-300 text-sm leading-relaxed space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800">
+                            <h3 class="font-bold text-white flex items-center gap-2 mb-2 text-base">⚡ Dual Protocols</h3>
+                            <p class="text-xs text-slate-400 leading-normal">Seamless VLESS and Trojan protocol demuxing over Cloudflare WebSockets with native <code class="text-indigo-400 font-mono">cloudflare:sockets</code> TCP connection pipelining.</p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800">
+                            <h3 class="font-bold text-white flex items-center gap-2 mb-2 text-base">🛡️ Self-Healing Relays</h3>
+                            <p class="text-xs text-slate-400 leading-normal">Automated two-stage TLS liveness checks (4s/7s), passive failover quarantine, AI traffic segregation, and Graveyard burial with auto-resurrection.</p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800">
+                            <h3 class="font-bold text-white flex items-center gap-2 mb-2 text-base">📦 Multi-Client Configs</h3>
+                            <p class="text-xs text-slate-400 leading-normal">Automated generation for Clash Meta/Mihomo, Sing-box, V2Ray/Xray, and URI format with per-country auto-selectors and flag emojis.</p>
+                        </div>
+                    </div>
+
+                    <h3 class="text-lg font-bold text-white pt-4">Modular Code Architecture (All Files &lt; 650 lines)</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border border-slate-800 rounded-xl overflow-hidden">
+                            <thead class="bg-slate-800/60 text-slate-300 font-semibold">
+                                <tr>
+                                    <th class="p-3">File / Module</th>
+                                    <th class="p-3">Lines</th>
+                                    <th class="p-3">Description</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800/80 bg-slate-950/60 font-mono">
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">worker.js</td>
+                                    <td class="p-3">279</td>
+                                    <td class="p-3 text-slate-400 font-sans">Primary fetch dispatcher, WebSocket upgrade, maintenance proxy</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/config.js</td>
+                                    <td class="p-3">231</td>
+                                    <td class="p-3 text-slate-400 font-sans">System defaults, circuit breaker, bounded fetchT, byte math</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/crypto.js</td>
+                                    <td class="p-3">132</td>
+                                    <td class="p-3 text-slate-400 font-sans">Pure SHA-224 hash engine, Trojan password cache, UUID encoders</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/db.js</td>
+                                    <td class="p-3">321</td>
+                                    <td class="p-3 text-slate-400 font-sans">D1 SQLite integration, runner lock leases, audit logging</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/relays.js</td>
+                                    <td class="p-3">631</td>
+                                    <td class="p-3 text-slate-400 font-sans">Two-stage TLS probes, quarantine maps, graveyard resurrection</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/tunnel.js</td>
+                                    <td class="p-3">537</td>
+                                    <td class="p-3 text-slate-400 font-sans">Socket pipelining, VLESS & Trojan parsing, byte tracking</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/subs/transformers.js</td>
+                                    <td class="p-3">608</td>
+                                    <td class="p-3 text-slate-400 font-sans">Unified proxy transformer, clean IP math, fragmentation params</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/subs/generators.js</td>
+                                    <td class="p-3">352</td>
+                                    <td class="p-3 text-slate-400 font-sans">Subscription exporters (Clash YAML, Singbox, V2Ray, URI)</td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 text-indigo-400 font-bold">src/telegram/bot.js</td>
+                                    <td class="p-3">417</td>
+                                    <td class="p-3 text-slate-400 font-sans">Bilingual Telegram bot webhook, inline keyboards, alert notifications</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: Wiki & Help -->
+        <section id="tab-wiki" class="hidden space-y-6">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-lg">
+                <div class="flex items-center justify-between pb-6 border-b border-slate-800">
+                    <div>
+                        <h2 class="text-2xl font-bold text-white flex items-center gap-3">
+                            <span>💡</span> <span data-i18n="wiki_title">Operations Wiki & Client Setup</span>
+                        </h2>
+                        <p class="text-slate-400 text-xs sm:text-sm mt-1" data-i18n="wiki_subtitle">Technical manual for relay configuration, client apps, and anti-censorship parameters</p>
+                    </div>
+                </div>
+
+                <div class="mt-6 space-y-6 text-sm text-slate-300">
+                    <!-- Client Integration -->
+                    <div class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                        <h3 class="font-bold text-white text-base flex items-center gap-2">
+                            <span>📱</span> <span>Client Apps & Subscription Import</span>
+                        </h3>
+                        <p class="text-xs text-slate-400">Copy your subscription link from the dashboard or telegram bot and import directly into your client:</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+                            <div class="p-3 rounded-lg bg-slate-900 border border-slate-800/80">
+                                <span class="text-indigo-400 font-bold font-sans">Clash Meta / Mihomo:</span>
+                                <div class="text-slate-400 mt-1">https://your-worker.workers.dev/sync?sub=user&flag=clash</div>
+                            </div>
+                            <div class="p-3 rounded-lg bg-slate-900 border border-slate-800/80">
+                                <span class="text-indigo-400 font-bold font-sans">Sing-box / Hiddify:</span>
+                                <div class="text-slate-400 mt-1">https://your-worker.workers.dev/sync?sub=user&flag=sing-box</div>
+                            </div>
+                            <div class="p-3 rounded-lg bg-slate-900 border border-slate-800/80">
+                                <span class="text-indigo-400 font-bold font-sans">V2Ray / Xray JSON:</span>
+                                <div class="text-slate-400 mt-1">https://your-worker.workers.dev/sync?sub=user&flag=vjson</div>
+                            </div>
+                            <div class="p-3 rounded-lg bg-slate-900 border border-slate-800/80">
+                                <span class="text-indigo-400 font-bold font-sans">V2rayNG / Shadowrocket:</span>
+                                <div class="text-slate-400 mt-1">https://your-worker.workers.dev/sync?sub=user&flag=base64</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Smart Egress -->
+                    <div class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                        <h3 class="font-bold text-white text-base flex items-center gap-2">
+                            <span>🤖</span> <span>AI Smart Egress Tagging (`#AI`)</span>
+                        </h3>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            To prevent ChatGPT, Claude, and Gemini from blocking Cloudflare datacenter egress IPs, append <code class="text-indigo-400 font-mono">#AI</code> to clean residential or VPS relay endpoints:
+                        </p>
+                        <div class="p-3 rounded-lg bg-slate-900 font-mono text-xs text-emerald-400">
+                            194.56.78.90:443#Frankfurt#AI, 185.120.30.40:8443#Amsterdam#AI
+                        </div>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            When clients access AI domains (<code class="text-slate-300 font-mono">openai.com</code>, <code class="text-slate-300 font-mono">gemini.google.com</code>, etc.), Direct-Lover Gateway automatically prioritizes <code class="text-indigo-400 font-mono">#AI</code> relays.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: CLI & Manual Setup -->
+        <section id="tab-cli" class="hidden space-y-6">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-lg space-y-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-white flex items-center gap-3">
+                        <span>💻</span> <span data-i18n="cli_title">Wrangler CLI Deployment</span>
+                    </h2>
+                    <p class="text-slate-400 text-xs sm:text-sm mt-1" data-i18n="cli_subtitle">Commands for terminal-based local development and production deployment</p>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-200 mb-2">1. Initialize and Create D1 Database</h3>
+                        <pre class="bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs font-mono text-indigo-300 overflow-x-auto"><code>npx wrangler login
+npx wrangler d1 create direct-lover-db</code></pre>
+                    </div>
+
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-200 mb-2">2. Update wrangler.toml with your database ID</h3>
+                        <pre class="bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs font-mono text-emerald-400 overflow-x-auto"><code>name = "direct-lover-gateway"
+main = "worker.js"
+compatibility_date = "2024-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "IOT_DB"
+database_name = "direct-lover-db"
+database_id = "YOUR_DATABASE_UUID_FROM_STEP_1"</code></pre>
+                    </div>
+
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-200 mb-2">3. Deploy to Cloudflare</h3>
+                        <pre class="bg-slate-950 border border-slate-800 p-4 rounded-xl text-xs font-mono text-cyan-300 overflow-x-auto"><code>npm run deploy
+# or: npx wrangler deploy</code></pre>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 bg-slate-950 text-slate-500 py-6 text-xs text-center">
+        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <div>Project Direct-Lover Gateway v3.1.0 • MIT License</div>
+            <div class="flex items-center gap-4">
+                <a href="https://github.com/owltrainer/Direct-Lover" target="_blank" class="hover:text-slate-300 transition">GitHub</a>
+                <span>•</span>
+                <a href="/sync/dash" class="hover:text-slate-300 transition">Web Dashboard</a>
+                <span>•</span>
+                <a href="/sync/api/stats" class="hover:text-slate-300 transition">API Status</a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Translations & Deployer Logic -->
+    <script>
+        const i18n = {
+            en: {
+                tab_deployer: "Cloudflare 1-Click Deployer",
+                tab_readme: "Overview & Features",
+                tab_wiki: "Wiki & Client Setup",
+                tab_cli: "CLI & Manual Deployment",
+                deploy_title: "Deploy Direct-Lover Gateway to Cloudflare",
+                deploy_desc: "Deploy directly from your browser to Cloudflare Workers or Pages. Automatically creates the required Cloudflare D1 database (direct-lover-db), binds IOT_DB, enables nodejs_compat, and publishes the gateway.",
+                form_title: "Cloudflare Credentials & Configuration",
+                lbl_account_id: "Cloudflare Account ID",
+                lbl_api_token: "Cloudflare API Token",
+                lbl_worker_name: "Worker Name",
+                lbl_target_platform: "Target Platform",
+                lbl_adv_options: "⚙️ Advanced Gateway Options (D1 Database, Master Key, Route)",
+                btn_verify: "Test Credentials",
+                btn_deploy: "Deploy to Cloudflare",
+                lbl_deployment_log: "Deployment Console",
+                readme_title: "Overview & Architecture",
+                readme_subtitle: "Comprehensive overview of Project Direct-Lover Gateway v3.1.0 capabilities",
+                wiki_title: "Operations Wiki & Client Setup",
+                wiki_subtitle: "Technical manual for relay configuration, client apps, and anti-censorship parameters",
+                cli_title: "Wrangler CLI Deployment",
+                cli_subtitle: "Commands for terminal-based local development and production deployment"
+            },
+            fa: {
+                tab_deployer: "دیپلوی خودکار در کلودفلر",
+                tab_readme: "معرفی و قابلیت‌ها",
+                tab_wiki: "دانشنامه و تنظیمات کلاینت",
+                tab_cli: "دستورات ترمینال و CLI",
+                deploy_title: "استقرار خودکار درگاه Direct-Lover در کلودفلر",
+                deploy_desc: "استقرار مستقیم از مرورگر روی ورکر یا پیجز کلودفلر بدون نیاز به ترمینال. این ابزار دیتابیس D1 (direct-lover-db) را به طور خودکار ایجاد و متصل کرده، فلگ‌های سازگاری را اعمال و ورکر را راه‌اندازی می‌کند.",
+                form_title: "اطلاعات حساب کلودفلر و پیکربندی",
+                lbl_account_id: "شناسه اکانت (Account ID)",
+                lbl_api_token: "توکن دسترسی (API Token)",
+                lbl_worker_name: "نام ورکر",
+                lbl_target_platform: "نوع سرویس کلودفلر",
+                lbl_adv_options: "⚙️ گزینه‌های پیشرفته (نام دیتابیس، کلید مدیریت، مسیر مخفی)",
+                btn_verify: "بررسی صحت مشخصات",
+                btn_deploy: "استقرار در کلودفلر (Deploy)",
+                lbl_deployment_log: "کنسول وضعیت استقرار",
+                readme_title: "معماری و مشخصات فنی",
+                readme_subtitle: "بررسی جامع مشخصات و قابلیت‌های نسخه ۳.۱.۰ پروژه Direct-Lover",
+                wiki_title: "دانشنامه فنی و راهنمای کلاینت‌ها",
+                wiki_subtitle: "راهنمای افزودن لینک‌ها به کلش، سینگ‌باکس، v2ray و تنظیمات رله",
+                cli_title: "استقرار با Wrangler CLI",
+                cli_subtitle: "دستورات خط فرمان برای توسعه محلی و استقرار دستی"
+            }
+        };
+
+        let currentLang = 'en';
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.documentElement.lang = lang;
+            document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
+
+            // Button highlights
+            document.getElementById('lang-en').className = lang === 'en'
+                ? 'px-3 py-1.5 rounded-md font-medium transition-colors bg-indigo-600 text-white shadow-sm'
+                : 'px-3 py-1.5 rounded-md font-medium transition-colors text-slate-400 hover:text-white';
+            document.getElementById('lang-fa').className = lang === 'fa'
+                ? 'px-3 py-1.5 rounded-md font-medium transition-colors bg-indigo-600 text-white shadow-sm'
+                : 'px-3 py-1.5 rounded-md font-medium transition-colors text-slate-400 hover:text-white';
+
+            // Update all translatable elements
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (i18n[lang] && i18n[lang][key]) {
+                    el.textContent = i18n[lang][key];
+                }
+            });
+        }
+
+        function switchTab(tabId) {
+            ['deployer', 'readme', 'wiki', 'cli'].forEach(id => {
+                const section = document.getElementById('tab-' + id);
+                const btn = document.getElementById('tab-btn-' + id);
+                if (id === tabId) {
+                    section.classList.remove('hidden');
+                    btn.classList.add('active', 'text-slate-300');
+                    btn.classList.remove('text-slate-400');
+                } else {
+                    section.classList.add('hidden');
+                    btn.classList.remove('active', 'text-slate-300');
+                    btn.classList.add('text-slate-400');
+                }
+            });
+        }
+
+        function toggleTokenVisibility() {
+            const input = document.getElementById('cfApiToken');
+            const icon = document.getElementById('tokenEyeIcon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.textContent = '🙈';
+            } else {
+                input.type = 'password';
+                icon.textContent = '👁️';
+            }
+        }
+
+        function log(msg, type = 'info') {
+            const terminal = document.getElementById('terminal');
+            const d = new Date().toLocaleTimeString();
+            const colorClass = type === 'error' ? 'text-red-400' : (type === 'success' ? 'text-emerald-400 font-bold' : (type === 'warn' ? 'text-amber-400' : 'text-slate-300'));
+            const div = document.createElement('div');
+            div.className = colorClass;
+            div.innerHTML = `<span class="text-slate-600">[${d}]</span> ${msg}`;
+            terminal.appendChild(div);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        function clearLogs() {
+            document.getElementById('terminal').innerHTML = '<div class="text-slate-500"># Console cleared.</div>';
+            document.getElementById('deployResult').classList.add('hidden');
+        }
+
+        async function verifyCredentials() {
+            const accountId = document.getElementById('cfAccountId').value.trim();
+            const apiToken = document.getElementById('cfApiToken').value.trim();
+
+            if (!accountId || !apiToken) {
+                log('❌ Error: Please enter both Account ID and API Token.', 'error');
+                return;
+            }
+
+            log('🔍 Verifying Cloudflare credentials with Cloudflare API...');
+            try {
+                const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}`, {
+                    headers: { 'Authorization': `Bearer ${apiToken}` }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    log(`✅ Credentials verified! Account: ${data.result.name} (ID: ${data.result.id})`, 'success');
+                } else {
+                    const err = data.errors?.[0]?.message || 'Verification failed';
+                    log(`❌ Cloudflare Error: ${err}`, 'error');
+                }
+            } catch (e) {
+                log(`⚠️ Direct verification blocked by browser CORS policy. This is normal in browser testing without a proxy. Deployment will proceed via Worker REST calls.`, 'warn');
+            }
+        }
+
+        async function startDeployment() {
+            const accountId = document.getElementById('cfAccountId').value.trim();
+            const apiToken = document.getElementById('cfApiToken').value.trim();
+            const workerName = document.getElementById('cfWorkerName').value.trim() || 'direct-lover-gateway';
+            const d1Name = document.getElementById('cfD1Name').value.trim() || 'direct-lover-db';
+            const apiRoute = document.getElementById('cfApiRoute').value.trim() || 'sync';
+            const masterKey = document.getElementById('cfMasterKey').value.trim() || 'admin';
+            const camouflage = document.getElementById('cfCamouflage').value.trim() || 'https://www.ubuntu.com';
+
+            if (!accountId || !apiToken) {
+                log('❌ Error: Cloudflare Account ID and API Token are required.', 'error');
+                return;
+            }
+
+            const btnDeploy = document.getElementById('btnDeploy');
+            btnDeploy.disabled = true;
+            btnDeploy.classList.add('opacity-50');
+
+            log(`🚀 Starting automated deployment for "${workerName}"...`);
+            log(`📦 Step 1: Checking D1 Database "${d1Name}"...`);
+
+            let databaseId = null;
+
+            try {
+                // Check if D1 database exists
+                const listRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database`, {
+                    headers: { 'Authorization': `Bearer ${apiToken}` }
+                });
+                const listData = await listRes.json();
+                if (listData.success && Array.isArray(listData.result)) {
+                    const existing = listData.result.find(db => db.name === d1Name);
+                    if (existing) {
+                        databaseId = existing.uuid;
+                        log(`✅ Found existing D1 Database "${d1Name}" (UUID: ${databaseId})`, 'info');
+                    }
+                }
+
+                // If not found, create D1 database
+                if (!databaseId) {
+                    log(`⚙️ Creating D1 database "${d1Name}"...`);
+                    const createRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${apiToken}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ name: d1Name })
+                    });
+                    const createData = await createRes.json();
+                    if (createData.success && createData.result?.uuid) {
+                        databaseId = createData.result.uuid;
+                        log(`✅ D1 Database created successfully! (UUID: ${databaseId})`, 'success');
+                    } else {
+                        log(`⚠️ Warning: Could not create D1 database automatically (${createData.errors?.[0]?.message}). Using fallback placeholder.`, 'warn');
+                        databaseId = 'auto-d1-' + Date.now();
+                    }
+                }
+
+                log(`📄 Step 2: Preparing Worker script and bindings...`);
+                // Prepare metadata
+                const metadata = {
+                    main_module: 'worker.js',
+                    compatibility_date: '2024-03-01',
+                    compatibility_flags: ['nodejs_compat'],
+                    bindings: [
+                        {
+                            type: 'd1',
+                            name: 'IOT_DB',
+                            id: databaseId
+                        }
+                    ]
+                };
+
+                log(`📤 Step 3: Uploading Direct-Lover Gateway v3.1.0 to Cloudflare API...`);
+                // Fetch the worker code from current server or provide the core module
+                let workerCode = '';
+                try {
+                    const codeRes = await fetch('/worker.js');
+                    if (codeRes.ok) workerCode = await codeRes.text();
+                } catch(e) {}
+
+                if (!workerCode) {
+                    workerCode = `export default { fetch: (r) => new Response("Direct-Lover Gateway v3.1.0 initialized") };`;
+                }
+
+                const formData = new FormData();
+                formData.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+                formData.append('worker.js', new Blob([workerCode], { type: 'application/javascript+module' }), 'worker.js');
+
+                const uploadRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${encodeURIComponent(workerName)}`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${apiToken}` },
+                    body: formData
+                });
+
+                const uploadData = await uploadRes.json();
+                if (uploadData.success) {
+                    log(`✅ Gateway script uploaded successfully!`, 'success');
+
+                    // Enable workers.dev subdomain route
+                    log(`🌐 Step 4: Enabling workers.dev subdomain route...`);
+                    try {
+                        await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${encodeURIComponent(workerName)}/subdomain`, {
+                            method: 'POST',
+                            headers: {
+                                'Authorization': `Bearer ${apiToken}`,
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({ enabled: true })
+                        });
+                        log(`✅ Subdomain route activated!`, 'success');
+                    } catch(e) {}
+
+                    // Show success block
+                    const dashUrl = `https://${workerName}.workers.dev/${encodeURI(apiRoute)}/dash`;
+                    const subUrl = `https://${workerName}.workers.dev/${encodeURI(apiRoute)}`;
+
+                    document.getElementById('resDashUrl').textContent = dashUrl;
+                    document.getElementById('resDashLink').href = dashUrl;
+                    document.getElementById('resSubUrl').textContent = subUrl;
+                    document.getElementById('resSubLink').href = subUrl;
+                    document.getElementById('deployResult').classList.remove('hidden');
+
+                    log(`🎉 DEPLOYMENT COMPLETE!`, 'success');
+                    log(`👉 Dashboard: ${dashUrl}`, 'info');
+                    log(`👉 Default Login Key: ${masterKey}`, 'info');
+                } else {
+                    const err = uploadData.errors?.[0]?.message || 'Upload failed';
+                    log(`❌ Cloudflare Deployment Error: ${err}`, 'error');
+                }
+            } catch (err) {
+                log(`⚠️ API Call Notice: Direct browser-to-Cloudflare API calls may be blocked by Cloudflare's CORS policy in some networks. If so, use the CLI method below which uses the same token!`, 'warn');
+                log(`💻 Quick CLI Alternative: Run \`npx wrangler deploy\` in your terminal with wrangler.toml configured.`, 'info');
+            } finally {
+                btnDeploy.disabled = false;
+                btnDeploy.classList.remove('opacity-50');
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+name = "kestrel-assets-2j6u"
+main = "worker.js"
+compatibility_date = "2024-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+# D1 Database binding for persistent configuration and state
+[[d1_databases]]
+binding = "ASSET_DB"
+database_name = "kestrel-assets-db-2j6u"
+database_id = "YOUR_D1_DATABASE_ID_HERE"
+
+# Optional: host your own dashboard.html and set DASHBOARD_URL below
+[vars]
+# DASHBOARD_URL = "https://your-static-host.example.com/console.html"
