@@ -2143,9 +2143,7 @@ async function func_cz(var_aap, var_aaq, var_aar, var_aas, var_aat, var_aau = !1
   let var_abj = null,
     var_abk = null,
     var_abl = !1,
-    var_abm = var_aau ? {
-      [func_dec(619)]: !0
-    } : void 0;
+    var_abm = void 0;
   if (!var_abe) try {
     var_abj = ls({
       [func_dec(355)]: func_ao(var_abg),

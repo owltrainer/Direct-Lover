@@ -338,7 +338,7 @@ async function authenticateAndDialRemote(parsed, initialPayload, wsRelayIdx, env
     let activeRelay = null;
     let directConnected = false;
 
-    const connectOpts = allowHalfOpen ? { allowHalfOpen: true } : undefined;
+    const connectOpts = undefined;
     if (!onlyProxy) {
         try {
             remoteSocket = connect(

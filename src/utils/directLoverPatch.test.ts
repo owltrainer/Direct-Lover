@@ -178,7 +178,7 @@ test("forgeStealthBundle produces zero default signatures and unique SHA-256 has
   // Escaped brand string is preserved cleanly
   assert.equal(forgedA.includes('Nordic \\"Edge\\" \\\\ Assets'), true);
   assert.equal(forgedA.includes("mode=stream-one"), true);
-  assert.equal(forgedA.includes("allowHalfOpen"), true);
+  assert.equal(forgedA.includes("allowHalfOpen"), false);
   assert.equal(forgedA.includes("application/grpc"), true);
   assert.equal(forgedA.includes("X-Accel-Buffering"), true);
   assert.equal(forgedA.includes("xhttp-header"), true);
