@@ -211,7 +211,7 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
       setVerifyMsg({ ok: false, text: "Enter your Cloudflare API Token first." });
       return;
     }
-    let acct = acct;
+    let acct = accountId.trim();
     if (!acct) {
       const found = await detectAccount();
       if (!found) return;
@@ -284,7 +284,7 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
     setDeployError(null);
     setResult(null);
 
-    let acct = acct;
+    let acct = accountId.trim();
     if (!acct && apiToken.trim().length >= 10) {
       const found = await detectAccount();
       if (found) acct = found;
