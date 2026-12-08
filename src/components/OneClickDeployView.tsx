@@ -15,16 +15,22 @@ import {
   Terminal,
   Server,
   Globe,
+  KeyRound,
+  Wand2,
 } from "lucide-react";
 import {
   sanitizeIdentifier,
   sanitizeRouteSegment,
   sanitizeWsPath,
+  rotateXorMaterial,
   type StealthProfileConfig,
 } from "../utils/stealthForge";
 import {
   CORS_RELAY_WORKER_SNIPPET,
-  DEFAULT_CF_API_BASE,
+  PROWLVP_RELAY_URL,
+  RELAY_PRESETS,
+  buildTokenTemplateUrl,
+  discoverAccountsInBrowser,
   deployCloudflareInBrowser,
   verifyCloudflareInBrowser,
   type DeployResult,
@@ -62,7 +68,12 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
   // vs static GitHub Pages host (uses browser direct / personal CORS relay mode)
   const [serverAvailable, setServerAvailable] = useState<boolean | null>(null);
   const [deployMode, setDeployMode] = useState<"server" | "browser">("server");
-  const [apiBaseUrl, setApiBaseUrl] = useState<string>(DEFAULT_CF_API_BASE);
+  const [apiBaseUrl, setApiBaseUrl] = useState<string>(PROWLVP_RELAY_URL);
+  const [relayChoice, setRelayChoice] = useState<"prowlvp" | "direct" | "custom">("prowlvp");
+  const [rotateAfterDeploy, setRotateAfterDeploy] = useState(true);
+  const [rotatedNote, setRotatedNote] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [accountChoices, setAccountChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [showRelaySnippet, setShowRelaySnippet] = useState(false);
 
   const [verifying, setVerifying] = useState(false);
@@ -109,8 +120,76 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
     }
   };
 
-  const validateInputs = (): string | null => {
-    if (!/^[a-f0-9]{32}$/i.test(accountId.trim())) {
+  const pickRelay = (id: "prowlvp" | "direct" | "custom") => {
+    setRelayChoice(id);
+    const preset = RELAY_PRESETS.find((r) => r.id === id);
+    if (preset && preset.url) setApiBaseUrl(preset.url);
+    if (id === "custom") setApiBaseUrl("");
+  };
+
+  // Fresh random token name on every click; Cloudflare pre-fills the permissions from the URL.
+  const openTokenPage = () => {
+    window.open(buildTokenTemplateUrl(), "_blank", "noopener,noreferrer");
+  };
+
+  const detectAccount = async (): Promise<string | null> => {
+    if (apiToken.trim().length < 10) {
+      setVerifyMsg({ ok: false, text: "Paste the API token first." });
+      return null;
+    }
+    setDetecting(true);
+    try {
+      let accounts: Array<{ id: string; name: string }> = [];
+      let err = "";
+      if (deployMode === "server" && serverAvailable) {
+        const resp = await fetch("/api/cf/accounts", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiToken.trim()}` },
+        });
+        const data = await resp.json();
+        if (resp.ok && data.ok) accounts = data.accounts || [];
+        else err = data.error || "Could not list accounts.";
+      } else {
+        const res = await discoverAccountsInBrowser(apiToken.trim(), apiBaseUrl);
+        if (res.ok) accounts = res.accounts;
+        else err = res.error || "Could not list accounts.";
+        if (res.corsBlocked) setShowRelaySnippet(true);
+      }
+      if (accounts.length === 0) {
+        setVerifyMsg({ ok: false, text: err || "No account found for this token." });
+        return null;
+      }
+      setAccountChoices(accounts.length > 1 ? accounts : []);
+      setAccountId(accounts[0].id);
+      setVerifyMsg({
+        ok: true,
+        text:
+          accounts.length > 1
+            ? `Found ${accounts.length} accounts - pick one below.`
+            : `Account detected: ${accounts[0].name}`,
+      });
+      return accounts[0].id;
+    } catch {
+      setVerifyMsg({ ok: false, text: "Could not reach the API / relay." });
+      return null;
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  // After a successful deploy: remember the D1 id and (optionally) re-key the XOR table for the next build.
+  const afterDeploy = (databaseId?: string) => {
+    let next: StealthProfileConfig = config;
+    if (databaseId && databaseId !== config.dbId) next = { ...next, dbId: databaseId };
+    if (rotateAfterDeploy) {
+      next = rotateXorMaterial(next);
+      setRotatedNote(true);
+    }
+    if (next !== config) onChangeConfig(next);
+  };
+
+  const validateInputs = (acct: string): string | null => {
+    if (!/^[a-f0-9]{32}$/i.test(acct)) {
       return "Cloudflare Account ID must be a 32-character hexadecimal string.";
     }
     if (apiToken.trim().length < 10) {
@@ -128,15 +207,21 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
   const handleVerify = async () => {
     setVerifyMsg(null);
     setDeployError(null);
-    if (!/^[a-f0-9]{32}$/i.test(accountId.trim())) {
+    if (apiToken.trim().length < 10) {
+      setVerifyMsg({ ok: false, text: "Enter your Cloudflare API Token first." });
+      return;
+    }
+    let acct = acct;
+    if (!acct) {
+      const found = await detectAccount();
+      if (!found) return;
+      acct = found;
+    }
+    if (!/^[a-f0-9]{32}$/i.test(acct)) {
       setVerifyMsg({
         ok: false,
         text: "Account ID must be a 32-character hexadecimal string.",
       });
-      return;
-    }
-    if (apiToken.trim().length < 10) {
-      setVerifyMsg({ ok: false, text: "Enter your Cloudflare API Token first." });
       return;
     }
 
@@ -149,7 +234,7 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiToken.trim()}`,
           },
-          body: JSON.stringify({ accountId: accountId.trim() }),
+          body: JSON.stringify({ accountId: acct }),
         });
         const data = await resp.json();
         if (!resp.ok || !data.ok) {
@@ -168,7 +253,7 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
         }
       } else {
         const res = await verifyCloudflareInBrowser(
-          accountId.trim(),
+          acct,
           apiToken.trim(),
           apiBaseUrl,
         );
@@ -199,7 +284,13 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
     setDeployError(null);
     setResult(null);
 
-    const validationErr = validateInputs();
+    let acct = acct;
+    if (!acct && apiToken.trim().length >= 10) {
+      const found = await detectAccount();
+      if (found) acct = found;
+    }
+    setRotatedNote(false);
+    const validationErr = validateInputs(acct);
     if (validationErr) {
       setDeployError(validationErr);
       return;
@@ -226,7 +317,7 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
             Authorization: `Bearer ${apiToken.trim()}`,
           },
           body: JSON.stringify({
-            accountId: accountId.trim(),
+            accountId: acct,
             target,
             workerName: cleanName,
             d1Name: cleanD1,
@@ -258,13 +349,11 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
           steps: data.steps || [],
         });
 
-        if (data.databaseId && data.databaseId !== config.dbId) {
-          onChangeConfig({ ...config, dbId: data.databaseId });
-        }
+        afterDeploy(data.databaseId);
       } else {
         const outcome = await deployCloudflareInBrowser(
           {
-            accountId: accountId.trim(),
+            accountId: acct,
             apiToken: apiToken.trim(),
             target,
             workerName: cleanName,
@@ -284,9 +373,7 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
         }
 
         setResult(outcome.result);
-        if (outcome.result.databaseId && outcome.result.databaseId !== config.dbId) {
-          onChangeConfig({ ...config, dbId: outcome.result.databaseId });
-        }
+        afterDeploy(outcome.result.databaseId);
       }
     } catch {
       setDeployError("Network error communicating with deployment API.");
@@ -432,8 +519,18 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
           {/* Credentials Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="block">
-              <span className="block text-xs font-medium text-slate-700 mb-1">
-                Cloudflare Account ID
+              <span className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                <span>Cloudflare Account ID</span>
+                <button
+                  type="button"
+                  data-testid="detect-account-btn"
+                  disabled={detecting}
+                  onClick={() => void detectAccount()}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 underline hover:text-slate-950 disabled:opacity-50 cursor-pointer"
+                >
+                  {detecting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
+                  Auto-detect from token
+                </button>
               </span>
               <input
                 type="text"
@@ -444,11 +541,33 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
                 autoComplete="off"
                 className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none"
               />
+              {accountChoices.length > 1 && (
+                <select
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
+                >
+                  {accountChoices.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.id.slice(0, 6)}…)
+                    </option>
+                  ))}
+                </select>
+              )}
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-700 mb-1">
-                Cloudflare API Token (Workers/Pages:Edit + D1:Edit)
+              <span className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                <span>Cloudflare API Token (Workers/Pages:Edit + D1:Edit)</span>
+                <button
+                  type="button"
+                  data-testid="create-token-btn"
+                  onClick={openTokenPage}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 underline hover:text-slate-950 cursor-pointer"
+                >
+                  <KeyRound className="w-3 h-3" />
+                  Create token (permissions pre-filled)
+                </button>
               </span>
               <div className="relative">
                 <input
@@ -479,9 +598,9 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
               className="rounded-md border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-medium text-slate-800" htmlFor="cf-api-base-input">
-                  Cloudflare API Base or Personal CORS Relay URL (for static GitHub Pages)
-                </label>
+                <span className="text-xs font-medium text-slate-800">
+                  API route for the browser (CORS relay)
+                </span>
                 <button
                   type="button"
                   onClick={() => setShowRelaySnippet((v) => !v)}
@@ -490,15 +609,37 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
                   {showRelaySnippet ? "Hide 15-line Relay Worker" : "Need a free CORS Relay Worker?"}
                 </button>
               </div>
-              <input
-                id="cf-api-base-input"
-                data-testid="cf-api-base-input"
-                type="url"
-                value={apiBaseUrl}
-                onChange={(e) => setApiBaseUrl(e.target.value)}
-                placeholder="https://cf-relay.your-subdomain.workers.dev"
-                className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-testid="relay-presets">
+                {RELAY_PRESETS.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    data-testid={`relay-${r.id}-btn`}
+                    onClick={() => pickRelay(r.id)}
+                    className={`p-2 rounded-md border text-left text-[11px] cursor-pointer ${
+                      relayChoice === r.id
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                {RELAY_PRESETS.find((r) => r.id === relayChoice)?.hint}
+              </p>
+              {relayChoice === "custom" && (
+                <input
+                  id="cf-api-base-input"
+                  data-testid="cf-api-base-input"
+                  type="url"
+                  value={apiBaseUrl}
+                  onChange={(e) => setApiBaseUrl(e.target.value)}
+                  placeholder="https://cf-relay.your-subdomain.workers.dev"
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              )}
               <p className="text-[11px] text-slate-600 leading-relaxed">
                 On static <code className="font-mono">github.io</code>, Cloudflare blocks direct
                 browser calls to <code className="font-mono">api.cloudflare.com</code> (CORS).
@@ -615,6 +756,24 @@ export const OneClickDeployView: React.FC<OneClickDeployViewProps> = ({
               />
             </label>
           </div>
+
+          {/* XOR re-randomization */}
+          <label className="flex items-start gap-2 text-[11px] text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid="rotate-xor-toggle"
+              checked={rotateAfterDeploy}
+              onChange={(e) => setRotateAfterDeploy(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              Re-randomize the XOR key after every deploy, so the next account / redeploy gets
+              completely different bytes (route, master key and names stay the same).
+              {rotatedNote && (
+                <span className="ml-1 font-medium text-emerald-700">XOR key rotated for the next build.</span>
+              )}
+            </span>
+          </label>
 
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-3 pt-1">

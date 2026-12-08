@@ -339,7 +339,8 @@ test("Final-Direct-Lover XOR string-table forging re-keys _0x_tbl, passes 0/16 a
 
   const forged = forgeStealthBundle(template, cfg);
   const newKey = Number(forged.match(/const _0x_key = (\d+);/)?.[1]);
-  assert.ok(Number.isFinite(newKey) && newKey >= 17 && newKey <= 239);
+  // _0x_key is now a full 32-bit per-(string,position) keystream seed, not a single XOR byte.
+  assert.ok(Number.isFinite(newKey) && newKey >= 0 && newKey <= 0xffffffff);
   assert.notEqual(newKey, origKey, "Each forged XOR build must derive a new XOR key");
 
   const audit = scanBundleSignatures(forged);
@@ -349,10 +350,19 @@ test("Final-Direct-Lover XOR string-table forging re-keys _0x_tbl, passes 0/16 a
   const tblRaw = forged.match(/const _0x_tbl = (\[[\s\S]*?\]);/)?.[1];
   assert.ok(tblRaw);
   const tbl = JSON.parse(tblRaw) as string[];
-  const decodedAll = tbl.map((b64) => {
+  function ks(seed: number, idx: number, i: number): number {
+    let h = (seed ^ Math.imul(idx + 1, 0x9e3779b1)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    h = (h ^ (h >>> 16)) >>> 0;
+    h = Math.imul(h ^ i, 0x27d4eb2f) >>> 0;
+    return (h ^ (h >>> 15)) & 0xff;
+  }
+  const decodedAll = tbl.map((b64, idx) => {
+    if (!b64) return "";
     const buf = Buffer.from(b64, "base64");
     const out = Buffer.alloc(buf.length);
-    for (let i = 0; i < buf.length; i++) out[i] = buf[i] ^ (newKey ^ (i % 11));
+    for (let i = 0; i < buf.length; i++) out[i] = buf[i] ^ ks(newKey, idx, i);
     return out.toString("utf8");
   });
   assert.equal(

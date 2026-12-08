@@ -11,6 +11,7 @@ import {
     REQ_BYTES_EST,
     TCP_OPEN_TIMEOUT_MS,
     TCP_WRITE_TIMEOUT_MS,
+    TCP_FIRST_READ_TIMEOUT_MS,
     UPSTREAM_WRITE_TIMEOUT_MS,
     UPSTREAM_QUEUE_MAX_BYTES,
     UPSTREAM_QUEUE_MAX_ITEMS,
@@ -33,6 +34,7 @@ import {
     recordAiFailure,
     isAiDomain,
     sniffSniFromHello,
+    sniffHostFromHttp,
 } from "./relays.js";
 import { getAllProfiles, getEffectivePips } from "./subs/transformers.js";
 import {
@@ -44,6 +46,7 @@ import {
     formatConnectHost,
 } from "./netUtils.js";
 import { TOK } from "./stealth.js";
+import { createDohSocket, cloudflareResolverDoh, isCloudflareResolver, DEFAULT_DOH } from "./dnsTunnel.js";
 import {
     MAX_HEADER_BYTES,
     concatBytes,
@@ -185,6 +188,109 @@ export function trackUsage(uuid, bytes, env, ctx) {
     }
 }
 
+// Small per-isolate DoH answer cache: single-stack mode used to pay one DoH round trip (and one
+// subrequest) for every new connection to the same host.
+const DOH_CACHE = new Map();
+const DOH_CACHE_TTL_MS = 60000;
+const DOH_CACHE_MAX = 500;
+async function dohJsonCached(dnsEndpoint, name, type) {
+    const key = type + "|" + name.toLowerCase();
+    const now = Date.now();
+    const hit = DOH_CACHE.get(key);
+    if (hit && hit.exp > now) return hit.json;
+    const dohUrl = new URL(dnsEndpoint);
+    dohUrl.searchParams.set("name", name);
+    dohUrl.searchParams.set("type", type);
+    const dnsRes = await fetchT(dohUrl.toString(), { headers: { accept: "application/dns-json" } });
+    const json = await dnsRes.json();
+    if (DOH_CACHE.size >= DOH_CACHE_MAX) DOH_CACHE.delete(DOH_CACHE.keys().next().value);
+    DOH_CACHE.set(key, { json, exp: now + DOH_CACHE_TTL_MS });
+    return json;
+}
+
+/**
+ * Walks the profile / backup / custom relay list (ProxyIP or NAT64 hosts) and returns the first one that
+ * opens, or null. Extracted so it can be reused for the "direct socket opened but target never answered"
+ * retry (see startDataPipe), which is what rescues Cloudflare-hosted and geo-blocked targets.
+ */
+async function dialViaRelays({ activeProfile, aiEgress, targetPort, allowIpv4, allowIpv6, connectOpts }) {
+    let pips = [];
+    const profilePip = activeProfile ? activeProfile[TOK.pip()] : "";
+    if (profilePip) {
+        pips = profilePip.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    }
+    if (pips.length === 0 && state.sysConfig.backupRelay) {
+        pips = state.sysConfig.backupRelay.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    }
+    if (pips.length === 0 && state.sysConfig.customRelay) {
+        pips = state.sysConfig.customRelay.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+    }
+
+    let startIndex = 0;
+    let aiPinned = false;
+    try {
+        if (aiEgress) {
+            const ord = orderAiFirstTokens(pips);
+            if (ord.moved) { pips = ord.list; aiPinned = true; }
+        }
+    } catch (e) {}
+    if (pips.length > 1 && !aiPinned) {
+        let hash = 0;
+        const hashStr = activeProfile ? activeProfile.id : "";
+        for (let i = 0; i < hashStr.length; i++) {
+            hash = hashStr.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        startIndex = Math.abs(hash) % pips.length;
+    }
+
+    let connected = false;
+    let remoteSocket = null;
+    let activeRelay = null;
+    let tryPips = filterQuarantinedRelays(pips);
+    try {
+        if (aiEgress && tryPips.length > 1) tryPips = filterAiQuarantinedTokens(tryPips);
+    } catch (e) {}
+
+    for (let attempt = 0; attempt < Math.min(tryPips.length, 3); attempt++) {
+        const currentIndex = (startIndex + attempt) % tryPips.length;
+        const currentProxy = tryPips[currentIndex];
+        const parsedRelay = parseRelayEndpoint(currentProxy, targetPort);
+        if (!parsedRelay) continue;
+        if (!allowIpv6 && parsedRelay.isIpv6) continue;
+        if (!allowIpv4 && isIpv4Literal(parsedRelay.host)) continue;
+        const rkFail = relayKeyOf(currentProxy);
+        try {
+            remoteSocket = connect(
+                {
+                    hostname: formatConnectHost(parsedRelay.host),
+                    port: parsedRelay.port,
+                },
+                connectOpts,
+            );
+            await withDeadline(
+                remoteSocket.opened,
+                TCP_OPEN_TIMEOUT_MS,
+                () => closeTcpSocketQuietly(remoteSocket),
+                "relay-open",
+            );
+            connected = true;
+            activeRelay = rkFail
+                ? { host: rkFail.host, port: parsedRelay.port, ai: aiEgress }
+                : { host: parsedRelay.host, port: parsedRelay.port, ai: aiEgress };
+            break;
+        } catch (e) {
+            if (rkFail) {
+                try {
+                    if (aiEgress) recordAiFailure(rkFail.host, parsedRelay.port);
+                    else recordRelayFailure(rkFail.host, parsedRelay.port);
+                } catch (ee) {}
+            }
+        }
+    }
+    if (!connected) return null;
+    return { remoteSocket, activeRelay };
+}
+
 /**
  * Authenticates a parsed VLESS/Trojan header, enforces IPv6 leak blocking + DoH CNAME-to-A,
  * and dials either the direct IPv4 target or OVH/Hetzner/NAT64 ProxyIP fallback.
@@ -282,6 +388,32 @@ async function authenticateAndDialRemote(parsed, initialPayload, wsRelayIdx, env
         return { ok: false, isModeAlpha, activeClientHash, counted: true };
     }
 
+    // ---- Command handling -------------------------------------------------------------------
+    // VLESS: 1=TCP, 2=UDP, 3=MUX.  Trojan: 1=CONNECT, 3=UDP ASSOCIATE.
+    // A Worker has no UDP sockets: UDP/53 is answered via DoH, any other UDP (QUIC, voice, ...) and
+    // MUX are refused so the client falls back to TCP immediately instead of hanging.
+    const cmd = parsed.cmd;
+    if (isModeAlpha ? cmd === 3 : cmd !== 1) {
+        return { ok: false, isModeAlpha, activeClientHash, counted: true };
+    }
+    const isUdp = isModeAlpha && cmd === 2;
+    if (isUdp && (targetPort !== 53 || state.sysConfig.udpDns === false)) {
+        return { ok: false, isModeAlpha, activeClientHash, counted: true };
+    }
+    // TCP/53 towards Cloudflare resolvers cannot be dialed from a Worker either -> DoH.
+    const cfDoh = !isUdp && targetPort === 53 ? cloudflareResolverDoh(targetAddr) : null;
+    if (isUdp || cfDoh) {
+        const dohUrl = cfDoh || state.sysConfig.customDns || DEFAULT_DOH;
+        return {
+            ok: true,
+            isModeAlpha,
+            activeClientHash,
+            counted: true,
+            remoteSocket: createDohSocket({ dohUrl, fetchImpl: (u, i) => fetchT(u, i, 6000) }),
+            activeRelay: null,
+        };
+    }
+
     const isDomain = /^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(targetAddr) || /^[a-zA-Z0-9-]+$/.test(targetAddr);
     let connectAddr = targetAddr;
     let aiEgress = false;
@@ -289,6 +421,8 @@ async function authenticateAndDialRemote(parsed, initialPayload, wsRelayIdx, env
         if (isDomain) aiEgress = isAiDomain(targetAddr);
         else if (targetPort === 443 && initialPayload && initialPayload.byteLength > 0) {
             aiEgress = isAiDomain(sniffSniFromHello(initialPayload));
+        } else if (targetPort === 80 && initialPayload && initialPayload.byteLength > 0) {
+            aiEgress = isAiDomain(sniffHostFromHttp(initialPayload));
         }
     } catch (e) {}
 
@@ -299,11 +433,7 @@ async function authenticateAndDialRemote(parsed, initialPayload, wsRelayIdx, env
     const dnsEndpoint = state.sysConfig.customDns || "https://cloudflare-dns.com/dns-query";
     if (isDomain && allowIpv4 && !allowIpv6) {
         try {
-            const dohUrl = new URL(dnsEndpoint);
-            dohUrl.searchParams.set("name", targetAddr);
-            dohUrl.searchParams.set("type", "A");
-            const dnsRes = await fetchT(dohUrl.toString(), { headers: { accept: "application/dns-json" } });
-            const dnsJson = await dnsRes.json();
+            const dnsJson = await dohJsonCached(dnsEndpoint, targetAddr, "A");
             const doh = extractIpv4FromDoh(dnsJson);
             if (doh.ipv4) {
                 connectAddr = doh.ipv4;
@@ -313,11 +443,7 @@ async function authenticateAndDialRemote(parsed, initialPayload, wsRelayIdx, env
         } catch (e) {}
     } else if (isDomain && !allowIpv4 && allowIpv6) {
         try {
-            const dohUrl = new URL(dnsEndpoint);
-            dohUrl.searchParams.set("name", targetAddr);
-            dohUrl.searchParams.set("type", "AAAA");
-            const dnsRes = await fetchT(dohUrl.toString(), { headers: { accept: "application/dns-json" } });
-            const dnsJson = await dnsRes.json();
+            const dnsJson = await dohJsonCached(dnsEndpoint, targetAddr, "AAAA");
             const doh6 = extractIpv6FromDoh(dnsJson);
             if (doh6.ipv6) {
                 connectAddr = doh6.ipv6;
@@ -358,80 +484,12 @@ async function authenticateAndDialRemote(parsed, initialPayload, wsRelayIdx, env
     }
 
     if (!directConnected) {
-        let pips = [];
-        const profilePip = activeProfile ? activeProfile[TOK.pip()] : "";
-        if (profilePip) {
-            pips = profilePip.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
-        }
-        if (pips.length === 0 && state.sysConfig.backupRelay) {
-            pips = state.sysConfig.backupRelay.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
-        }
-        if (pips.length === 0 && state.sysConfig.customRelay) {
-            pips = state.sysConfig.customRelay.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
-        }
-
-        let startIndex = 0;
-        let aiPinned = false;
-        try {
-            if (aiEgress) {
-                const ord = orderAiFirstTokens(pips);
-                if (ord.moved) { pips = ord.list; aiPinned = true; }
-            }
-        } catch (e) {}
-        if (pips.length > 1 && !aiPinned) {
-            let hash = 0;
-            const hashStr = activeProfile ? activeProfile.id : "";
-            for (let i = 0; i < hashStr.length; i++) {
-                hash = hashStr.charCodeAt(i) + ((hash << 5) - hash);
-            }
-            startIndex = Math.abs(hash) % pips.length;
-        }
-
-        let connected = false;
-        let tryPips = filterQuarantinedRelays(pips);
-        try {
-            if (aiEgress && tryPips.length > 1) tryPips = filterAiQuarantinedTokens(tryPips);
-        } catch (e) {}
-
-        for (let attempt = 0; attempt < Math.min(tryPips.length, 3); attempt++) {
-            const currentIndex = (startIndex + attempt) % tryPips.length;
-            const currentProxy = tryPips[currentIndex];
-            const parsedRelay = parseRelayEndpoint(currentProxy, targetPort);
-            if (!parsedRelay) continue;
-            if (!allowIpv6 && parsedRelay.isIpv6) continue;
-            if (!allowIpv4 && isIpv4Literal(parsedRelay.host)) continue;
-            const rkFail = relayKeyOf(currentProxy);
-            try {
-                remoteSocket = connect(
-                    {
-                        hostname: formatConnectHost(parsedRelay.host),
-                        port: parsedRelay.port,
-                    },
-                    connectOpts,
-                );
-                await withDeadline(
-                    remoteSocket.opened,
-                    TCP_OPEN_TIMEOUT_MS,
-                    () => closeTcpSocketQuietly(remoteSocket),
-                    "relay-open",
-                );
-                connected = true;
-                activeRelay = rkFail
-                    ? { host: rkFail.host, port: parsedRelay.port, ai: aiEgress }
-                    : { host: parsedRelay.host, port: parsedRelay.port, ai: aiEgress };
-                break;
-            } catch (e) {
-                if (rkFail) {
-                    try {
-                        if (aiEgress) recordAiFailure(rkFail.host, parsedRelay.port);
-                        else recordRelayFailure(rkFail.host, parsedRelay.port);
-                    } catch (ee) {}
-                }
-            }
-        }
-        if (!connected) {
+        const viaRelay = await dialViaRelays({ activeProfile, aiEgress, targetPort, allowIpv4, allowIpv6, connectOpts });
+        if (!viaRelay) {
             return { ok: false, isModeAlpha, activeClientHash, counted: true };
         }
+        remoteSocket = viaRelay.remoteSocket;
+        activeRelay = viaRelay.activeRelay;
     }
 
     return {
@@ -441,6 +499,10 @@ async function authenticateAndDialRemote(parsed, initialPayload, wsRelayIdx, env
         counted: true,
         remoteSocket,
         activeRelay,
+        // Only a direct dial can fall back to a relay later; a relay that stays silent is final.
+        retryViaRelay: directConnected && !onlyProxy
+            ? () => dialViaRelays({ activeProfile, aiEgress, targetPort, allowIpv4, allowIpv6, connectOpts })
+            : null,
     };
 }
 
@@ -480,11 +542,100 @@ export async function startDataPipe(webSocket, env, ctx, wsRelayIdx, allowHalfOp
     });
 
     webSocket.addEventListener("error", () => {});
+    webSocket.addEventListener("close", () => { wsClosed = true; });
 
     let remoteSocket = null;
     let dataWriter = null;
     let isInit = true;
     let queue = Promise.resolve();
+    let retryViaRelay = null; // set when the first hop was a direct dial that may still fall back to a relay
+    let sentInitial = null;
+    let upAfterInit = 0; // client bytes forwarded after the first payload; a replay is only safe while this is 0
+    let wsClosed = false;
+
+    // Only the xhttp shim fires "end" (client finished uploading): half-close the upstream write side
+    // so the target sees EOF while we keep relaying its remaining response.
+    if (allowHalfOpen) {
+        webSocket.addEventListener("end", () => {
+            queue = queue.then(async () => {
+                try {
+                    if (dataWriter) await dataWriter.close();
+                } catch (e) {}
+            });
+        });
+    }
+
+    /**
+     * Relays target -> client for one upstream socket. If that socket closes/errors (or stays silent for
+     * TCP_FIRST_READ_TIMEOUT_MS) without ever delivering a byte, and the only thing the client has sent is
+     * the first payload (e.g. the TLS ClientHello), the same payload is replayed through a relay
+     * (ProxyIP / NAT64). This is what makes Cloudflare-hosted or geo-blocked targets work after a direct
+     * socket that "opened" but never answered.
+     */
+    function pumpRemote(sock) {
+        let gotData = false;
+        let timer = null;
+        const canRetry = () => Boolean(retryViaRelay) && Boolean(sentInitial) && upAfterInit === 0 && !wsClosed;
+        if (canRetry()) {
+            timer = setTimeout(() => {
+                if (!gotData) closeTcpSocketQuietly(sock);
+            }, TCP_FIRST_READ_TIMEOUT_MS);
+        }
+        try {
+            sock.readable
+                .pipeTo(
+                    new WritableStream({
+                        write(chunk) {
+                            try {
+                                const n = (chunk && chunk.byteLength) || 0;
+                                if (n > 0 && !gotData) {
+                                    gotData = true;
+                                    if (timer) { clearTimeout(timer); timer = null; }
+                                }
+                                connBytesDown += n;
+                                if (n > 0 && activeRelay && !relayConfirmed) {
+                                    relayConfirmed = true;
+                                    try { recordRelaySuccess(activeRelay.host, activeRelay.port, true); } catch (e) {}
+                                    try { if (activeRelay.ai) recordAiSuccess(activeRelay.host, activeRelay.port); } catch (e) {}
+                                }
+                            } catch (e) {}
+                            try { return webSocket.send(chunk); } catch (e) {}
+                        },
+                        close() {},
+                        abort() {},
+                    }),
+                )
+                .catch(() => {})
+                .finally(() => {
+                    if (timer) { clearTimeout(timer); timer = null; }
+                    closeTcpSocketQuietly(sock);
+                    if (gotData || sock !== remoteSocket || !canRetry()) {
+                        try { webSocket.close(); } catch (e) {}
+                        return;
+                    }
+                    const fallback = retryViaRelay;
+                    retryViaRelay = null; // one replay per connection
+                    // run inside the upload queue so client data that arrives meanwhile waits for the new socket
+                    queue = queue.then(async () => {
+                        try {
+                            if (wsClosed || upAfterInit !== 0) { try { webSocket.close(); } catch (e) {} return; }
+                            const next = await fallback();
+                            if (!next || !next.remoteSocket) { try { webSocket.close(); } catch (e) {} return; }
+                            releaseWriterQuietly(dataWriter);
+                            remoteSocket = next.remoteSocket;
+                            activeRelay = next.activeRelay;
+                            relayConfirmed = false;
+                            dataWriter = remoteSocket.writable.getWriter();
+                            await writeSocketWithTimeout(remoteSocket, dataWriter, sentInitial, TCP_WRITE_TIMEOUT_MS);
+                            pumpRemote(remoteSocket);
+                        } catch (e) {
+                            closeTcpSocketQuietly(remoteSocket);
+                            try { webSocket.close(); } catch (_) {}
+                        }
+                    });
+                });
+        } catch (e) {}
+    }
 
     webSocket.addEventListener("message", (event) => {
         const size = event.data?.byteLength || 0;
@@ -525,6 +676,7 @@ export async function startDataPipe(webSocket, env, ctx, wsRelayIdx, allowHalfOp
                     }
                     remoteSocket = dialed.remoteSocket;
                     activeRelay = dialed.activeRelay;
+                    retryViaRelay = dialed.retryViaRelay || null;
                     dataWriter = remoteSocket.writable.getWriter();
 
                     if (typeof webSocket._markAccepted === "function") {
@@ -536,6 +688,8 @@ export async function startDataPipe(webSocket, env, ctx, wsRelayIdx, allowHalfOp
                     }
 
                     if (initialPayload && initialPayload.byteLength > 0) {
+                        // keep a private copy: the view may alias a buffer the runtime recycles
+                        sentInitial = initialPayload.slice();
                         try {
                             await writeSocketWithTimeout(remoteSocket, dataWriter, initialPayload, TCP_WRITE_TIMEOUT_MS);
                             connBytesUp += initialPayload.byteLength;
@@ -548,32 +702,7 @@ export async function startDataPipe(webSocket, env, ctx, wsRelayIdx, allowHalfOp
                         }
                     }
 
-                    try {
-                        remoteSocket.readable
-                            .pipeTo(
-                                new WritableStream({
-                                    write(chunk) {
-                                        try {
-                                            const n = (chunk && chunk.byteLength) || 0;
-                                            connBytesDown += n;
-                                            if (n > 0 && activeRelay && !relayConfirmed) {
-                                                relayConfirmed = true;
-                                                try { recordRelaySuccess(activeRelay.host, activeRelay.port, true); } catch (e) {}
-                                                try { if (activeRelay.ai) recordAiSuccess(activeRelay.host, activeRelay.port); } catch (e) {}
-                                            }
-                                        } catch (e) {}
-                                        try { return webSocket.send(chunk); } catch (e) {}
-                                    },
-                                    close() {},
-                                    abort() {},
-                                }),
-                            )
-                            .catch(() => {})
-                            .finally(() => {
-                                closeTcpSocketQuietly(remoteSocket);
-                                try { webSocket.close(); } catch (e) {}
-                            });
-                    } catch (e) {}
+                    pumpRemote(remoteSocket);
                 } else if (dataWriter) {
                     try {
                         await writeSocketWithTimeout(
@@ -590,6 +719,7 @@ export async function startDataPipe(webSocket, env, ctx, wsRelayIdx, allowHalfOp
                         return;
                     }
                     connBytesUp += event.data?.byteLength || 0;
+                    upAfterInit += event.data?.byteLength || 0;
                 }
             } catch (err) {
                 try { webSocket.close(); } catch (e) {}
@@ -600,57 +730,25 @@ export async function startDataPipe(webSocket, env, ctx, wsRelayIdx, allowHalfOp
 }
 
 /**
- * Handles Xray-core XHTTP (SplitHTTP) `stream-one` full-duplex HTTP/2 POST tunnels.
- * Mirrors the verified TransformStream + wsShim + immediate `application/grpc` Response architecture
- * while keeping IPv6 leak blocking, DoH CNAME-to-A, IPv6 ProxyIP parsing, and allowHalfOpen.
+ * Xray-core XHTTP `stream-one` (one full-duplex HTTP/2 POST), VLESS only.
+ *
+ * The response is returned IMMEDIATELY (headers flush before the VLESS header is read) and the
+ * request body is parsed in the background. Waiting for the header before answering can dead-lock
+ * with clients that only start sending after the response headers arrived, which shows up as
+ * "handshake works only sometimes / connected but nothing loads".
  */
 export async function processXhttpStream(request, env, ctx, wsRelayIdx) {
     if (!request.body) {
         return new Response(null, { status: 404 });
     }
 
-    const reqReader = request.body.getReader();
-    let headerBuf = new Uint8Array(0);
-    let headerReady = false;
-
-    try {
-        await withDeadline(
-            (async () => {
-                while (!headerReady) {
-                    const { value, done } = await reqReader.read();
-                    if (done) break;
-                    if (value && value.byteLength > 0) {
-                        headerBuf = concatBytes(headerBuf, value);
-                        const parsed = tryParseProtocolHeader(headerBuf);
-                        if (parsed.status === "ok") {
-                            headerReady = true;
-                            break;
-                        }
-                        if (parsed.status === "invalid" || headerBuf.byteLength > MAX_HEADER_BYTES) {
-                            break;
-                        }
-                    }
-                }
-            })(),
-            10000,
-            () => {
-                try { reqReader.cancel().catch(() => {}); } catch (e) {}
-            },
-            "xhttp-header",
-        );
-    } catch (e) {
-        headerReady = false;
-    }
-
-    if (!headerReady) {
-        try { reqReader.cancel().catch(() => {}); } catch (e) {}
-        return new Response(null, { status: 404 });
-    }
-
-    const ts = new TransformStream();
+    const ts = typeof IdentityTransformStream !== "undefined" ? new IdentityTransformStream() : new TransformStream();
     const writer = ts.writable.getWriter();
+    const reqReader = request.body.getReader();
+
     const messageListeners = [];
     const closeListeners = [];
+    const endListeners = [];
     let closed = false;
     let sentAny = false;
     let accepted = false;
@@ -659,6 +757,7 @@ export async function processXhttpStream(request, env, ctx, wsRelayIdx) {
         if (closed) return;
         closed = true;
         try { writer.close().catch(() => {}); } catch (e) {}
+        try { reqReader.cancel().catch(() => {}); } catch (e) {}
         closeListeners.forEach((fn) => {
             try { fn(); } catch (e) {}
         });
@@ -672,12 +771,13 @@ export async function processXhttpStream(request, env, ctx, wsRelayIdx) {
         addEventListener(type, fn) {
             if (type === "message") messageListeners.push(fn);
             else if (type === "close") closeListeners.push(fn);
+            else if (type === "end") endListeners.push(fn);
         },
         send(chunk) {
             if (closed) return Promise.resolve();
             sentAny = true;
             const p = writer.write(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
-            p.catch(() => {});
+            p.catch(() => closeAll());
             return p;
         },
         close() {
@@ -690,15 +790,40 @@ export async function processXhttpStream(request, env, ctx, wsRelayIdx) {
         () => { closeAll(); },
     );
 
-    startDataPipe(wsShim, env, ctx, wsRelayIdx, true);
-
-    const firstBuf = headerBuf.buffer.slice(headerBuf.byteOffset, headerBuf.byteOffset + headerBuf.byteLength);
-
     const pumpTask = (async () => {
         try {
+            let headerBuf = new Uint8Array(0);
+            let parsed = null;
+            await withDeadline(
+                (async () => {
+                    while (true) {
+                        const { value, done } = await reqReader.read();
+                        if (done) break;
+                        if (!value || value.byteLength === 0) continue;
+                        headerBuf = concatBytes(headerBuf, value);
+                        const r = tryParseProtocolHeader(headerBuf);
+                        if (r.status === "ok") {
+                            parsed = r;
+                            break;
+                        }
+                        if (r.status === "invalid" || headerBuf.byteLength > MAX_HEADER_BYTES) break;
+                    }
+                })(),
+                10000,
+                () => {},
+                "xhttp-header",
+            );
+            // xhttp carries VLESS only; Trojan is WebSocket-only.
+            if (!parsed || parsed.proto !== "alpha") {
+                closeAll();
+                return;
+            }
+
+            startDataPipe(wsShim, env, ctx, wsRelayIdx, true);
+
+            const firstBuf = headerBuf.buffer.slice(headerBuf.byteOffset, headerBuf.byteOffset + headerBuf.byteLength);
             await Promise.all(messageListeners.map((fn) => fn({ data: firstBuf })));
             if (closed || (!sentAny && !accepted)) {
-                try { reqReader.cancel().catch(() => {}); } catch (e) {}
                 closeAll();
                 return;
             }
@@ -710,6 +835,9 @@ export async function processXhttpStream(request, env, ctx, wsRelayIdx) {
                     await Promise.all(messageListeners.map((fn) => fn({ data: sliceBuf })));
                 }
             }
+            if (!closed) endListeners.forEach((fn) => {
+                try { fn(); } catch (e) {}
+            });
         } catch (e) {
             closeAll();
         }
@@ -720,10 +848,11 @@ export async function processXhttpStream(request, env, ctx, wsRelayIdx) {
     } catch (e) {}
 
     return new Response(ts.readable, {
+        status: 200,
         headers: {
-            "Content-Type": "application/grpc",
-            "X-Accel-Buffering": "no",
+            "Content-Type": state.sysConfig.xhttpContentType || "application/octet-stream",
             "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
         },
     });
 }

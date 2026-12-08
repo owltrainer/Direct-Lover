@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "deploy:cli": "python3 deploy.py",
     "encode": "python3 worker_convertor.py encode --bundle -o worker.encoded.js",
-    "decode": "python3 worker_convertor.py decode -i worker.encoded.js -o worker.decoded.js"
+    "decode": "python3 worker_convertor.py decode -i worker.encoded.js -o worker.decoded.js",
+    "test": "node --import ./tests/register.mjs tests/tunnel.test.mjs && node tests/gen.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^3.57.1"

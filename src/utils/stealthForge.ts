@@ -15,6 +15,8 @@ export interface StealthProfileConfig {
   decoyMode: "static" | "proxy";
   decoyUrl: string;
   buildSalt: string;
+  /** Optional explicit 32-bit XOR seed. When set (and different from the template's), it is used as-is. */
+  xorSeed?: number;
   transport: "xhttp" | "ws";
   bundleFormat: BundleFormat;
 }
@@ -142,6 +144,19 @@ export function generatePersonalStealthConfig(persona?: StealthPersona): Stealth
   };
 }
 
+/**
+ * Fresh randomness for the next build: a new 32-bit XOR keystream seed plus a new build salt (which also
+ * renames the polymorphic salt constant). Route, master key, names and bindings are left untouched, so an
+ * already deployed worker keeps working while the next deploy ships completely different bytes.
+ */
+export function rotateXorMaterial(config: StealthProfileConfig): StealthProfileConfig {
+  const seedBytes = new Uint32Array(1);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) crypto.getRandomValues(seedBytes);
+  else seedBytes[0] = Math.floor(Math.random() * 0xffffffff);
+  const salt = `${randomToken(4)}-${randomToken(8, "abcdef0123456789")}-${randomToken(4)}`;
+  return { ...config, xorSeed: seedBytes[0] >>> 0, buildSalt: salt };
+}
+
 export function sanitizeIdentifier(raw: string, fallback: string, upper = false): string {
   const cleaned = raw.trim().replace(/[^a-zA-Z0-9_]/g, "_");
   if (!cleaned || !/^[a-zA-Z_]/.test(cleaned)) return fallback;
@@ -198,20 +213,33 @@ function base64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-function xorDecodeEntry(b64: string, key: number): string {
+// Per-(seed, string-index, byte-position) keystream: unlike a repeating single-byte XOR, no two
+// bytes of the whole table ever reuse the same keystream byte at the same stream offset, which
+// defeats period-based and cross-string frequency analysis of the encoded table.
+function xorKeystreamByte(seed: number, idx: number, i: number): number {
+  let h = (seed ^ Math.imul(idx + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  h = Math.imul(h ^ i, 0x27d4eb2f) >>> 0;
+  return (h ^ (h >>> 15)) & 0xff;
+}
+
+function xorDecodeEntry(b64: string, key: number, idx: number): string {
+  if (!b64) return "";
   const bytes = base64ToBytes(b64);
   const out = new Uint8Array(bytes.length);
   for (let i = 0; i < bytes.length; i++) {
-    out[i] = bytes[i] ^ (key ^ (i % 11));
+    out[i] = bytes[i] ^ xorKeystreamByte(key, idx, i);
   }
   return new TextDecoder().decode(out);
 }
 
-function xorEncodeEntry(text: string, key: number): string {
+function xorEncodeEntry(text: string, key: number, idx: number): string {
   const bytes = new TextEncoder().encode(text);
   const out = new Uint8Array(bytes.length);
   for (let i = 0; i < bytes.length; i++) {
-    out[i] = bytes[i] ^ (key ^ (i % 11));
+    out[i] = bytes[i] ^ xorKeystreamByte(key, idx, i);
   }
   return bytesToBase64(out);
 }
@@ -222,11 +250,10 @@ function deriveXorKey(salt: string, oldKey: number): number {
     hash ^= salt.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  // Range 17..239 avoids 0 and trivial low/high keys
-  let candidate = 17 + (Math.abs(hash) % 223);
-  if (candidate === oldKey) {
-    candidate = candidate >= 238 ? 19 : candidate + 1;
-  }
+  // Full 32-bit seed space (not a single XOR byte): re-keying changes every entry's whole
+  // keystream, not just one repeating byte.
+  let candidate = (hash ^ 0x9e3779b9) >>> 0;
+  if (candidate === oldKey) candidate = (candidate + 0x2545f491) >>> 0;
   return candidate;
 }
 
@@ -261,7 +288,12 @@ export function forgeStealthBundle(
   if (keyMatch && tblMatch) {
     const oldKey = Number(keyMatch[1]);
     const oldTable = JSON.parse(tblMatch[1]) as string[];
-    const newKey = deriveXorKey(`${rawSalt}:${rawRoute}:${rawBinding}`, oldKey);
+    const explicitSeed =
+      typeof config.xorSeed === "number" && Number.isFinite(config.xorSeed) ? config.xorSeed >>> 0 : null;
+    const newKey =
+      explicitSeed !== null && explicitSeed !== oldKey
+        ? explicitSeed
+        : deriveXorKey(`${rawSalt}:${rawRoute}:${rawBinding}`, oldKey);
 
     const rawReplacements: Record<string, string> = {
       __STEALTH_BRAND__: rawBrand,
@@ -278,8 +310,8 @@ export function forgeStealthBundle(
       __STEALTH_TRANSPORT__: rawTransport,
     };
 
-    const newTable = oldTable.map((entry) => {
-      let decoded = xorDecodeEntry(entry, oldKey);
+    const newTable = oldTable.map((entry, idx) => {
+      let decoded = xorDecodeEntry(entry, oldKey, idx);
       if (decoded.includes("__STEALTH_")) {
         for (const [token, value] of Object.entries(rawReplacements)) {
           if (decoded.includes(token)) {
@@ -287,7 +319,7 @@ export function forgeStealthBundle(
           }
         }
       }
-      return xorEncodeEntry(decoded, newKey);
+      return xorEncodeEntry(decoded, newKey, idx);
     });
 
     const saltIdent = `_${rawSalt.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14) || "b0"}`;

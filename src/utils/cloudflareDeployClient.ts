@@ -51,7 +51,11 @@ export const CORS_RELAY_WORKER_SNIPPET = `export default {
       return new Response(null, { status: 204, headers: cors });
     }
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/accounts/")) {
+    const okPath =
+      url.pathname === "/accounts" ||
+      url.pathname.startsWith("/accounts/") ||
+      url.pathname === "/user/tokens/verify";
+    if (!okPath) {
       return new Response("Not Found", { status: 404, headers: cors });
     }
     const upstream = "https://api.cloudflare.com/client/v4" + url.pathname + url.search;
@@ -70,6 +74,105 @@ export const CORS_RELAY_WORKER_SNIPPET = `export default {
     return new Response(resp.body, { status: resp.status, headers: outHeaders });
   },
 };`;
+
+// ---------------------------------------------------------------------------------------------
+// Relay choices (the browser cannot call api.cloudflare.com directly because of CORS)
+// ---------------------------------------------------------------------------------------------
+export interface RelayPreset {
+  id: "prowlvp" | "direct" | "custom";
+  label: string;
+  url: string; // empty for "custom": the user types it
+  hint: string;
+}
+
+export const PROWLVP_RELAY_URL = "https://cf-relay.prowlvp.workers.dev";
+
+export const RELAY_PRESETS: RelayPreset[] = [
+  {
+    id: "prowlvp",
+    label: "Shared relay (cf-relay.prowlvp.workers.dev)",
+    url: PROWLVP_RELAY_URL,
+    hint: "Ready to use. Your API token passes through this worker, so only use it if you trust its owner; revoke the token after deploying.",
+  },
+  {
+    id: "direct",
+    label: "Cloudflare API (api.cloudflare.com)",
+    url: DEFAULT_CF_API_BASE,
+    hint: "Only works from the App Server mode or a browser/extension that bypasses CORS.",
+  },
+  {
+    id: "custom",
+    label: "My own relay worker",
+    url: "",
+    hint: "Deploy the 15-line relay snippet in your own account and paste its URL (the token never leaves your accounts).",
+  },
+];
+
+// ---------------------------------------------------------------------------------------------
+// One-click API token template (opens Cloudflare's own token page with everything pre-selected)
+// ---------------------------------------------------------------------------------------------
+export const DEPLOY_TOKEN_PERMISSIONS: Array<{ key: string; type: "read" | "edit" }> = [
+  { key: "account_settings", type: "read" }, // GET /accounts, /accounts/{id}
+  { key: "workers_scripts", type: "edit" }, // upload script, workers.dev subdomain
+  { key: "d1", type: "edit" }, // create/list the D1 database
+  { key: "page", type: "edit" }, // Pages projects + direct upload
+];
+
+function randomChars(length: number, alphabet = "abcdefghjkmnpqrstuvwxyz23456789"): string {
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let out = "";
+  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length];
+  return out;
+}
+
+/** A fresh, unrelated-looking token name each time (the user can still rename it on Cloudflare's page). */
+export function randomTokenName(): string {
+  return `${randomChars(4)}-${randomChars(6)}`;
+}
+
+/**
+ * Builds https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=...&name=...
+ * Cloudflare pre-fills the form from this URL; the person still has to press
+ * "Continue to summary" -> "Create Token" (Cloudflare never lets a link create a token silently).
+ */
+export function buildTokenTemplateUrl(name: string = randomTokenName()): string {
+  const perms = encodeURIComponent(JSON.stringify(DEPLOY_TOKEN_PERMISSIONS));
+  return (
+    "https://dash.cloudflare.com/profile/api-tokens" +
+    `?permissionGroupKeys=${perms}&accountId=%2A&zoneId=all&name=${encodeURIComponent(name)}`
+  );
+}
+
+/** Lists the accounts a token can see, so the Account ID box can be filled automatically. */
+export async function discoverAccountsInBrowser(
+  apiToken: string,
+  rawBaseUrl: string,
+): Promise<{ ok: boolean; accounts: Array<{ id: string; name: string }>; error?: string; corsBlocked?: boolean }> {
+  let baseUrl: string;
+  try {
+    baseUrl = normalizeApiBaseUrl(rawBaseUrl);
+  } catch (err) {
+    return { ok: false, accounts: [], error: err instanceof Error ? err.message : "Invalid API Base URL." };
+  }
+  try {
+    const resp = await cfBrowserFetch<Array<{ id?: string; name?: string }>>(baseUrl, "/accounts?per_page=50", apiToken);
+    if (!resp.ok) return { ok: false, accounts: [], error: formatCfErrors(resp.data, resp.status) };
+    const list = (Array.isArray(resp.data?.result) ? resp.data!.result! : [])
+      .filter((a) => a && typeof a.id === "string")
+      .map((a) => ({ id: a.id as string, name: a.name || (a.id as string) }));
+    if (list.length === 0) {
+      return { ok: false, accounts: [], error: "This token cannot see any account (needs Account Settings: Read)." };
+    }
+    return { ok: true, accounts: list };
+  } catch {
+    return { ok: false, accounts: [], corsBlocked: true, error: "Browser blocked the request (CORS). Pick a relay above." };
+  }
+}
 
 interface CfEnvelope<T = unknown> {
   success?: boolean;

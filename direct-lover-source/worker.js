@@ -313,14 +313,13 @@ export default {
             const xhttpBase = "/" + (STEALTH_PROFILE.wsPath || "api/v2/events").replace(/^\/+|\/+$/g, "");
             const matchesXhttpPath =
                 reqPath === xhttpBase ||
-                reqPath.startsWith(`${xhttpBase}/`) ||
-                reqPath === routeBase;
+                reqPath.startsWith(`${xhttpBase}/`);
             const isXhttpStream =
                 !isTelemetryStream &&
                 request.method === "POST" &&
                 request.body !== null &&
                 matchesXhttpPath &&
-                (!isAuthorizedRoute || reqPath === routeBase);
+                !isAuthorizedRoute;
 
             if (!isTelemetryStream && !isAuthorizedRoute && request.method === "OPTIONS" && matchesXhttpPath) {
                 const origin = request.headers.get("Origin") || "*";
@@ -554,10 +553,10 @@ else ensureControls();
                     const xhttpFlag = (url.searchParams.get("xhttp") || "").toLowerCase();
                     const includeXhttp = xhttpFlag === "1" || xhttpFlag === "true";
                     const transportParam = (url.searchParams.get("transport") || "").toLowerCase();
+                    // Only an explicit ?transport=ws|xhttp overrides the dashboard toggles (subWs / subXhttp).
+                    // Without it the subscription follows the panel settings.
                     const effectiveTransport =
-                        transportParam === "ws" || transportParam === "xhttp"
-                            ? transportParam
-                            : (STEALTH_PROFILE.transport || "xhttp");
+                        transportParam === "ws" || transportParam === "xhttp" ? transportParam : null;
                     const acceptHeader = (request.headers.get("Accept") || "").toLowerCase();
                     const secFetchDest = (request.headers.get("Sec-Fetch-Dest") || "").toLowerCase();
 

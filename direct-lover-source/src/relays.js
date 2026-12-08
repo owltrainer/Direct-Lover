@@ -285,6 +285,20 @@ export function sniffSniFromHello(data) {
     }
 }
 
+/** Extracts the Host header from the first bytes of a plain HTTP/1.x request, or null. */
+export function sniffHostFromHttp(data) {
+    try {
+        const raw = data instanceof Uint8Array ? data : new Uint8Array(data || []);
+        if (raw.byteLength < 16) return null;
+        const head = new TextDecoder("latin1").decode(raw.subarray(0, Math.min(raw.byteLength, 2048)));
+        if (!/^(GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH|CONNECT) /.test(head)) return null;
+        const m = head.match(/\r\nhost:[ \t]*([^\r\n:]+)/i);
+        return m ? m[1].trim().toLowerCase() : null;
+    } catch (e) {
+        return null;
+    }
+}
+
 export function relayAiFlag(tok) {
     try {
         const s = String(tok || "");

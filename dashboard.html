@@ -1098,6 +1098,59 @@ proxyip.cmliussss.net" class="w-full px-4 py-3 rounded-xl border border-slate-20
                               </div>
                           </div>
 
+                          <!-- Section: Tunnel DNS & Client Config (UDP/DNS, sniffing, routing) -->
+                          <div class="bg-[var(--color-surface)]  rounded-2xl border border-slate-200 dark:border-darkborder overflow-hidden" data-accordion="">
+                              <button onclick="toggleAccordion(this)" class="w-full flex items-center justify-between px-5 py-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                                  <div class="flex items-center gap-3"><span class="text-lg">🧭</span><span class="text-sm font-bold text-slate-700 dark:text-white">Tunnel DNS &amp; Client Config</span></div>
+                                  <svg class="w-4 h-4 text-slate-400 transform transition-transform duration-200 accordion-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                              </button>
+                              <div data-accordion-content="" class="transition-all duration-300" style="max-height:0;overflow:hidden;visibility:hidden">
+                                  <div class="space-y-4 px-5 pb-5 pt-1">
+                                      <label class="flex items-center justify-between gap-3 cursor-pointer bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl">
+  <div><span class="text-sm font-bold text-slate-700 dark:text-slate-300">UDP DNS via DoH</span><p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">VLESS UDP/53 is answered inside the Worker through the DoH provider above. All other UDP (QUIC, voice) is refused so clients fall back to TCP instantly.</p></div>
+  <div class="relative inline-flex items-center cursor-pointer shrink-0"><input type="checkbox" id="cfg-udp-dns" class="sr-only peer" checked><div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-5 rtl:peer-checked:after:-translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div></div>
+</label>
+                                      <div class="space-y-1"><label class="block text-sm font-bold text-slate-600 dark:text-slate-300">xhttp response type</label><select id="cfg-xhttp-ct" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-darkborder bg-slate-50 dark:bg-slate-800 focus:border-primary outline-none text-sm"><option value="application/octet-stream">octet-stream (default)</option><option value="application/grpc">grpc</option></select><p class="text-[11px] text-slate-400">Only change if xhttp connects but nothing loads on your domain.</p></div>
+                                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                      <div class="space-y-1 md:col-span-2"><label class="block text-sm font-bold text-slate-600 dark:text-slate-300">Client remote DNS (DoH, through the tunnel)</label><input type="text" id="cfg-client-remote-dns" placeholder="https://dns.google/dns-query" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-darkborder bg-slate-50 dark:bg-slate-800 focus:border-primary outline-none text-sm"><p class="text-[11px] text-slate-400">A Worker cannot dial Cloudflare IPs directly, so a non-Cloudflare DoH (Google/Quad9) is the safe default.</p></div>
+                                      <div class="space-y-1 md:col-span-2"><label class="block text-sm font-bold text-slate-600 dark:text-slate-300">Client local DNS (direct)</label><input type="text" id="cfg-client-local-dns" placeholder="8.8.8.8" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-darkborder bg-slate-50 dark:bg-slate-800 focus:border-primary outline-none text-sm"><p class="text-[11px] text-slate-400">Resolves the Worker hostname and bypass-country domains.</p></div>
+                                      <div class="space-y-1"><label class="block text-sm font-bold text-slate-600 dark:text-slate-300">Client sniffing</label><select id="cfg-client-sniffing" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-darkborder bg-slate-50 dark:bg-slate-800 focus:border-primary outline-none text-sm"><option value="routeOnly">routeOnly (recommended)</option><option value="override">override destination</option><option value="off">off</option></select><p class="text-[11px] text-slate-400">routeOnly sniffs the domain for routing only and keeps the real destination.</p></div>
+                                      <div class="space-y-1"><label class="block text-sm font-bold text-slate-600 dark:text-slate-300">Client UDP policy</label><select id="cfg-client-udp" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-darkborder bg-slate-50 dark:bg-slate-800 focus:border-primary outline-none text-sm"><option value="block-all">block all UDP (recommended)</option><option value="block-quic">block QUIC only</option><option value="allow">allow</option></select><p class="text-[11px] text-slate-400">The tunnel carries UDP/53 only; blocking the rest avoids hangs.</p></div>
+                                      <div class="space-y-1 md:col-span-2"><label class="block text-sm font-bold text-slate-600 dark:text-slate-300">Direct (bypass) countries</label><input type="text" id="cfg-client-bypass" placeholder="ir,cn,ru" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-darkborder bg-slate-50 dark:bg-slate-800 focus:border-primary outline-none text-sm"><p class="text-[11px] text-slate-400">Comma list. Empty = send everything through the tunnel.</p></div>
+                                      </div>
+                                      <label class="flex items-center justify-between gap-3 cursor-pointer bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl">
+  <div><span class="text-sm font-bold text-slate-700 dark:text-slate-300">Block ads</span><p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">Adds geosite:category-ads-all to the block rules (Xray).</p></div>
+  <div class="relative inline-flex items-center cursor-pointer shrink-0"><input type="checkbox" id="cfg-client-block-ads" class="sr-only peer"><div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-5 rtl:peer-checked:after:-translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div></div>
+</label>
+                                      <label class="flex items-center justify-between gap-3 cursor-pointer bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl">
+  <div><span class="text-sm font-bold text-slate-700 dark:text-slate-300">Auto balancer (Xray)</span><p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">leastPing balancer across all generated configs when there are several.</p></div>
+  <div class="relative inline-flex items-center cursor-pointer shrink-0"><input type="checkbox" id="cfg-client-balancer" class="sr-only peer" checked><div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-5 rtl:peer-checked:after:-translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div></div>
+</label>
+                                  </div>
+                              </div>
+                          </div>
+
+                          <!-- Section: Subscription Transports (WS / xhttp) -->
+                          <div class="bg-[var(--color-surface)]  rounded-2xl border border-slate-200 dark:border-darkborder overflow-hidden" data-accordion="">
+                              <button onclick="toggleAccordion(this)" class="w-full flex items-center justify-between px-5 py-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                                  <div class="flex items-center gap-3"><span class="text-lg">🚦</span><span class="text-sm font-bold text-slate-700 dark:text-white">Subscription Transports (WS / xhttp)</span></div>
+                                  <svg class="w-4 h-4 text-slate-400 transform transition-transform duration-200 accordion-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                              </button>
+                              <div data-accordion-content="" class="transition-all duration-300" style="max-height:0;overflow:hidden;visibility:hidden">
+                                  <div class="space-y-4 px-5 pb-5 pt-1">
+                                      <label class="flex items-center justify-between gap-3 cursor-pointer bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl">
+  <div><span class="text-sm font-bold text-slate-700 dark:text-slate-300">Include WS configs</span><p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">WebSocket configs (VLESS + Trojan), ALPN http/1.1. If both are off, WS is used anyway so the subscription is never empty.</p></div>
+  <div class="relative inline-flex items-center cursor-pointer shrink-0"><input type="checkbox" id="cfg-sub-ws" class="sr-only peer" checked><div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-5 rtl:peer-checked:after:-translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div></div>
+</label>
+                                      <label class="flex items-center justify-between gap-3 cursor-pointer bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl">
+  <div><span class="text-sm font-bold text-slate-700 dark:text-slate-300">Include xhttp configs (VLESS only)</span><p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">ALPN h2, mode=stream-one. Needs the custom domain below for SNI/Host — Trojan never uses xhttp.</p></div>
+  <div class="relative inline-flex items-center cursor-pointer shrink-0"><input type="checkbox" id="cfg-sub-xhttp" class="sr-only peer"><div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-5 rtl:peer-checked:after:-translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div></div>
+</label>
+                                      <div class="space-y-1 md:col-span-2"><label class="block text-sm font-bold text-slate-600 dark:text-slate-300">xhttp custom domain (required for xhttp)</label><input type="text" id="cfg-xhttp-domain" placeholder="cdn.yourdomain.com" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-darkborder bg-slate-50 dark:bg-slate-800 focus:border-primary outline-none text-sm"><p id="cfg-xhttp-domain-hint" class="text-[11px] text-slate-400">xhttp does not work on a shared *.workers.dev certificate. Without this filled in, xhttp configs are left out of the subscription even if the toggle above is on.</p></div>
+                                  </div>
+                              </div>
+                          </div>
+
                           
                           <!-- Section: Custom Routing -->
                           <div class="bg-[var(--color-surface)]  rounded-2xl border border-slate-200 dark:border-darkborder overflow-hidden" data-accordion="">
@@ -3377,6 +3430,34 @@ proxyip.cmliussss.net" class="w-full px-4 py-3 rounded-xl border border-slate-20
                       if (document.getElementById('cfg-allow-ipv4')) document.getElementById('cfg-allow-ipv4').checked = conf.allowIpv4 !== false;
                       if (document.getElementById('cfg-allow-ipv6')) document.getElementById('cfg-allow-ipv6').checked = typeof conf.allowIpv6 === 'boolean' ? conf.allowIpv6 : conf.blockIpv6 !== true;
                       if (document.getElementById('cfg-only-proxy')) document.getElementById('cfg-only-proxy').checked = Boolean(conf.onlyProxy);
+                      (function(){var g=function(i){return document.getElementById(i)};
+                      if(g('cfg-udp-dns'))g('cfg-udp-dns').checked=conf.udpDns!==false;
+                      if(g('cfg-xhttp-ct'))g('cfg-xhttp-ct').value=conf.xhttpContentType||'application/octet-stream';
+                      if(g('cfg-client-remote-dns'))g('cfg-client-remote-dns').value=conf.clientRemoteDns||'https://dns.google/dns-query';
+                      if(g('cfg-client-local-dns'))g('cfg-client-local-dns').value=conf.clientLocalDns||'8.8.8.8';
+                      if(g('cfg-client-sniffing'))g('cfg-client-sniffing').value=conf.clientSniffing||'routeOnly';
+                      if(g('cfg-client-udp'))g('cfg-client-udp').value=conf.clientUdpPolicy||'block-all';
+                      if(g('cfg-client-bypass'))g('cfg-client-bypass').value=typeof conf.clientBypass==='string'?conf.clientBypass:'ir';
+                      if(g('cfg-client-block-ads'))g('cfg-client-block-ads').checked=Boolean(conf.clientBlockAds);
+                      if(g('cfg-client-balancer'))g('cfg-client-balancer').checked=conf.clientBalancer!==false;})();
+                      (function(){var g=function(i){return document.getElementById(i)};
+                      if(g('cfg-sub-ws'))g('cfg-sub-ws').checked=conf.subWs!==false;
+                      if(g('cfg-sub-xhttp'))g('cfg-sub-xhttp').checked=Boolean(conf.subXhttp);
+                      if(g('cfg-xhttp-domain'))g('cfg-xhttp-domain').value=conf.xhttpDomain||'';
+                      (function(){
+                        var box=document.getElementById('cfg-sub-xhttp');
+                        var dom=document.getElementById('cfg-xhttp-domain');
+                        var hint=document.getElementById('cfg-xhttp-domain-hint');
+                        if(!box||!dom||!hint) return;
+                        var base=hint.textContent;
+                        function check(){
+                          var need = box.checked && !dom.value.trim();
+                          hint.textContent = need ? 'لازم است: بدون دامین سفارشی، کانفیگ‌های xhttp از ساب حذف می‌شوند.' : base;
+                          hint.className = need ? 'text-[11px] text-red-500' : 'text-[11px] text-slate-400';
+                        }
+                        box.addEventListener('change', check); dom.addEventListener('input', check); check();
+                      })();
+                      })();
                       if (document.getElementById('cfg-sync-api-key')) document.getElementById('cfg-sync-api-key').value = conf.syncApiKey || '';
                       if (conf.autoUpdate !== undefined && document.getElementById('cfg-auto-update')) {
                           document.getElementById('cfg-auto-update').checked = conf.autoUpdate;
@@ -3516,6 +3597,34 @@ proxyip.cmliussss.net" class="w-full px-4 py-3 rounded-xl border border-slate-20
                        if (document.getElementById('cfg-allow-ipv4')) document.getElementById('cfg-allow-ipv4').checked = conf.allowIpv4 !== false;
                        if (document.getElementById('cfg-allow-ipv6')) document.getElementById('cfg-allow-ipv6').checked = typeof conf.allowIpv6 === 'boolean' ? conf.allowIpv6 : conf.blockIpv6 !== true;
                        if (document.getElementById('cfg-only-proxy')) document.getElementById('cfg-only-proxy').checked = Boolean(conf.onlyProxy);
+                      (function(){var g=function(i){return document.getElementById(i)};
+                      if(g('cfg-udp-dns'))g('cfg-udp-dns').checked=conf.udpDns!==false;
+                      if(g('cfg-xhttp-ct'))g('cfg-xhttp-ct').value=conf.xhttpContentType||'application/octet-stream';
+                      if(g('cfg-client-remote-dns'))g('cfg-client-remote-dns').value=conf.clientRemoteDns||'https://dns.google/dns-query';
+                      if(g('cfg-client-local-dns'))g('cfg-client-local-dns').value=conf.clientLocalDns||'8.8.8.8';
+                      if(g('cfg-client-sniffing'))g('cfg-client-sniffing').value=conf.clientSniffing||'routeOnly';
+                      if(g('cfg-client-udp'))g('cfg-client-udp').value=conf.clientUdpPolicy||'block-all';
+                      if(g('cfg-client-bypass'))g('cfg-client-bypass').value=typeof conf.clientBypass==='string'?conf.clientBypass:'ir';
+                      if(g('cfg-client-block-ads'))g('cfg-client-block-ads').checked=Boolean(conf.clientBlockAds);
+                      if(g('cfg-client-balancer'))g('cfg-client-balancer').checked=conf.clientBalancer!==false;})();
+                      (function(){var g=function(i){return document.getElementById(i)};
+                      if(g('cfg-sub-ws'))g('cfg-sub-ws').checked=conf.subWs!==false;
+                      if(g('cfg-sub-xhttp'))g('cfg-sub-xhttp').checked=Boolean(conf.subXhttp);
+                      if(g('cfg-xhttp-domain'))g('cfg-xhttp-domain').value=conf.xhttpDomain||'';
+                      (function(){
+                        var box=document.getElementById('cfg-sub-xhttp');
+                        var dom=document.getElementById('cfg-xhttp-domain');
+                        var hint=document.getElementById('cfg-xhttp-domain-hint');
+                        if(!box||!dom||!hint) return;
+                        var base=hint.textContent;
+                        function check(){
+                          var need = box.checked && !dom.value.trim();
+                          hint.textContent = need ? 'لازم است: بدون دامین سفارشی، کانفیگ‌های xhttp از ساب حذف می‌شوند.' : base;
+                          hint.className = need ? 'text-[11px] text-red-500' : 'text-[11px] text-slate-400';
+                        }
+                        box.addEventListener('change', check); dom.addEventListener('input', check); check();
+                      })();
+                      })();
                        if (document.getElementById('cfg-sync-api-key')) document.getElementById('cfg-sync-api-key').value = conf.syncApiKey || '';
                        if (document.getElementById('cfg-auto-update')) {
                            document.getElementById('cfg-auto-update').checked = conf.autoUpdate || false;
@@ -3650,7 +3759,7 @@ proxyip.cmliussss.net" class="w-full px-4 py-3 rounded-xl border border-slate-20
                   config: {
                       mode: el('cfg-proto').value, socketPorts: Array.from(el('cfg-port').selectedOptions).map(o=>o.value).join(','), deviceId: el('cfg-uuid').value,
                       apiRoute: el('cfg-path').value, masterKey: el('cfg-pass').value, agent: el('cfg-fp').value,
-                      resolveIp: el('cfg-dns').value, customDns: el('cfg-custom-dns') ? el('cfg-custom-dns').value : 'https://cloudflare-dns.com/dns-query', cleanIps: el('cfg-ips').value, maintenanceHost: el('cfg-fake') ? el('cfg-fake').value : '', backupRelay: el('cfg-relay').value, customRouting: el('cfg-custom-routing') ? el('cfg-custom-routing').value : '', upstreamUri: el('cfg-upstream') ? el('cfg-upstream').value.trim() : '', nat64Prefix: el('cfg-nat64') ? el('cfg-nat64').value : '', enableDirectConfigs: el('cfg-direct-configs') ? el('cfg-direct-configs').checked : false, allowIpv4: el('cfg-allow-ipv4') ? el('cfg-allow-ipv4').checked : true, allowIpv6: el('cfg-allow-ipv6') ? el('cfg-allow-ipv6').checked : true, blockIpv6: el('cfg-allow-ipv6') ? !el('cfg-allow-ipv6').checked : false, onlyProxy: el('cfg-only-proxy') ? el('cfg-only-proxy').checked : false, syncApiKey: el('cfg-sync-api-key') ? el('cfg-sync-api-key').value.trim() : '', autoUpdate: el('cfg-auto-update') ? el('cfg-auto-update').checked : false, autoUpdateFormat: document.querySelector('input[name="auto-update-format"]:checked')?.value || 'normal',
+                      resolveIp: el('cfg-dns').value, customDns: el('cfg-custom-dns') ? el('cfg-custom-dns').value : 'https://cloudflare-dns.com/dns-query', cleanIps: el('cfg-ips').value, maintenanceHost: el('cfg-fake') ? el('cfg-fake').value : '', backupRelay: el('cfg-relay').value, customRouting: el('cfg-custom-routing') ? el('cfg-custom-routing').value : '', upstreamUri: el('cfg-upstream') ? el('cfg-upstream').value.trim() : '', nat64Prefix: el('cfg-nat64') ? el('cfg-nat64').value : '', enableDirectConfigs: el('cfg-direct-configs') ? el('cfg-direct-configs').checked : false, allowIpv4: el('cfg-allow-ipv4') ? el('cfg-allow-ipv4').checked : true, allowIpv6: el('cfg-allow-ipv6') ? el('cfg-allow-ipv6').checked : true, blockIpv6: el('cfg-allow-ipv6') ? !el('cfg-allow-ipv6').checked : false, onlyProxy: el('cfg-only-proxy') ? el('cfg-only-proxy').checked : false, udpDns: el('cfg-udp-dns') ? el('cfg-udp-dns').checked : true, xhttpContentType: el('cfg-xhttp-ct') ? el('cfg-xhttp-ct').value : 'application/octet-stream', clientRemoteDns: el('cfg-client-remote-dns') ? (el('cfg-client-remote-dns').value.trim() || 'https://dns.google/dns-query') : 'https://dns.google/dns-query', clientLocalDns: el('cfg-client-local-dns') ? (el('cfg-client-local-dns').value.trim() || '8.8.8.8') : '8.8.8.8', clientSniffing: el('cfg-client-sniffing') ? el('cfg-client-sniffing').value : 'routeOnly', clientUdpPolicy: el('cfg-client-udp') ? el('cfg-client-udp').value : 'block-all', clientBypass: el('cfg-client-bypass') ? el('cfg-client-bypass').value.trim() : 'ir', clientBlockAds: el('cfg-client-block-ads') ? el('cfg-client-block-ads').checked : false, clientBalancer: el('cfg-client-balancer') ? el('cfg-client-balancer').checked : true, subWs: el('cfg-sub-ws') ? el('cfg-sub-ws').checked : true, subXhttp: el('cfg-sub-xhttp') ? el('cfg-sub-xhttp').checked : false, xhttpDomain: el('cfg-xhttp-domain') ? el('cfg-xhttp-domain').value.trim() : '', syncApiKey: el('cfg-sync-api-key') ? el('cfg-sync-api-key').value.trim() : '', autoUpdate: el('cfg-auto-update') ? el('cfg-auto-update').checked : false, autoUpdateFormat: document.querySelector('input[name="auto-update-format"]:checked')?.value || 'normal',
                                             enableOpt1: el('cfg-tfo').checked, enableOpt2: el('cfg-ech').checked,
                                             tgToken: el('cfg-tg-token').value, tgChatId: el('cfg-tg-chat').value, tgAdminId: el('cfg-tg-admin').value,
                                             cfAccountId: el('cfg-cf-acc').value, cfApiToken: el('cfg-cf-token').value,

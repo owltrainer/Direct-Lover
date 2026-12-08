@@ -68,6 +68,17 @@ export const SYSTEM_DEFAULTS = {
     allowIpv6: true,
     onlyProxy: false,
     blockIpv6: false,
+    // --- Tunnel (server side) ---
+    udpDns: true, // answer VLESS-UDP port 53 via DoH inside the Worker (other UDP is refused)
+    xhttpContentType: "application/octet-stream", // response type of xhttp stream-one
+    // --- Generated client configs (Xray / Sing-box / Clash) ---
+    clientRemoteDns: "https://dns.google/dns-query", // DoH resolved THROUGH the tunnel
+    clientLocalDns: "8.8.8.8", // direct resolver (proxy server name + bypass countries)
+    clientSniffing: "routeOnly", // routeOnly | override | off
+    clientUdpPolicy: "block-all", // block-all | block-quic | allow
+    clientBypass: "ir", // comma list: ir,cn,ru  (direct routing, "" = none)
+    clientBlockAds: false,
+    clientBalancer: true, // leastPing balancer in Xray JSON when several configs exist
 };
 
 export const state = {
@@ -99,8 +110,8 @@ export const TCP_WRITE_TIMEOUT_MS = 5000;
 export const TCP_FIRST_READ_TIMEOUT_MS = 7000;
 export const UPSTREAM_WRITE_TIMEOUT_MS = 15000;
 export const DIRECT_LOVER_RUNNER_LEASE_TTL_MS = 120000;
-export const UPSTREAM_QUEUE_MAX_BYTES = 4 * 1024 * 1024;
-export const UPSTREAM_QUEUE_MAX_ITEMS = 256;
+export const UPSTREAM_QUEUE_MAX_BYTES = 12 * 1024 * 1024;
+export const UPSTREAM_QUEUE_MAX_ITEMS = 1024;
 
 export function breakerLevel() {
     try {

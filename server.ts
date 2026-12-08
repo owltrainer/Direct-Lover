@@ -138,6 +138,32 @@ async function createServer() {
     res.json({ ok: true, mode: "server" });
   });
 
+  // List the accounts a token can see so the UI can fill the Account ID automatically
+  app.post("/api/cf/accounts", async (req: Request, res: Response) => {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ ok: false, error: "Missing or malformed API token in Authorization header." });
+      return;
+    }
+    try {
+      const resp = await cfJsonFetch<Array<{ id?: string; name?: string }>>("/accounts?per_page=50", token);
+      if (!resp.ok) {
+        res.status(400).json({ ok: false, error: formatCfError(resp.data, resp.status) });
+        return;
+      }
+      const accounts = (Array.isArray(resp.data?.result) ? resp.data!.result! : [])
+        .filter((a) => a && typeof a.id === "string")
+        .map((a) => ({ id: a.id as string, name: a.name || (a.id as string) }));
+      if (accounts.length === 0) {
+        res.status(400).json({ ok: false, error: "This token cannot see any account (needs Account Settings: Read)." });
+        return;
+      }
+      res.json({ ok: true, accounts });
+    } catch {
+      res.status(502).json({ ok: false, error: "Could not reach api.cloudflare.com." });
+    }
+  });
+
   // Verify Cloudflare Account ID & API Token (never logged, never persisted)
   app.post("/api/cf/verify", async (req: Request, res: Response) => {
     const token = extractBearerToken(req);
