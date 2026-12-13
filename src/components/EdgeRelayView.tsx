@@ -14,6 +14,7 @@ export const EdgeRelayView: React.FC = () => {
     token: "", account: "", target: "",
     name: `${rnd(5)}-${rnd(5)}`, relay: PROWLVP_RELAY_URL,
   }));
+  const [tokenUrl] = useState(() => TOKEN_URL + rnd(8));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [link, setLink] = useState("");
@@ -44,8 +45,17 @@ export const EdgeRelayView: React.FC = () => {
       const root = `/accounts/${encodeURIComponent(id)}/workers`;
       const scripts: Array<{ id: string }> = await api(`${root}/scripts`);
       if (scripts.some((s) => s.id === name)) throw new Error("A worker with this name already exists. Pick another name.");
-      const sub = (await api(`${root}/subdomain`))?.subdomain;
-      if (!sub) throw new Error("Create your workers.dev subdomain in the Cloudflare dashboard first.");
+      let sub = (await api(`${root}/subdomain`))?.subdomain;
+      if (!sub) {
+        setMsg("No workers.dev subdomain yet — creating one...");
+        const picked = rnd(10);
+        await api(`${root}/subdomain`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subdomain: picked }),
+        });
+        sub = picked;
+      }
 
       setMsg("Uploading...");
       const { code } = forgeRelay(target);
@@ -93,9 +103,10 @@ export const EdgeRelayView: React.FC = () => {
       </p>
       {field("Worker name", "name")}
       {field("API token", "token", "kept in memory only", "password")}
-      <button type="button" className="text-xs underline" onClick={() => window.open(TOKEN_URL + rnd(8), "_blank", "noopener,noreferrer")}>
-        Create token (permissions pre-filled)
-      </button>
+      <div className="space-y-1">
+        <p className="text-xs text-slate-600">Create token (permissions pre-filled) — copy this link into another browser/tab:</p>
+        <p className="text-xs font-mono break-all select-all bg-slate-50 border border-slate-200 rounded-md px-2 py-1">{tokenUrl}</p>
+      </div>
       {field("Account ID (optional)", "account", "auto-detected")}
       {field("CORS relay URL (your token passes through it)", "relay")}
       <button type="button" disabled={busy} onClick={deploy} className="px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-semibold disabled:opacity-50">
