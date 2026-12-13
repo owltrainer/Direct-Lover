@@ -78,7 +78,13 @@ export const EdgeRelayView: React.FC = () => {
       const root = `/accounts/${encodeURIComponent(id)}/workers`;
       const scripts: Array<{ id: string }> = await api(`${root}/scripts`);
       if (scripts.some((s) => s.id === name)) throw new Error("A worker with this name already exists. Pick another name.");
-      let sub = (await api(`${root}/subdomain`))?.subdomain;
+      let sub: string | undefined;
+      try {
+        sub = (await api(`${root}/subdomain`))?.subdomain;
+      } catch (e0) {
+        const m0 = e0 instanceof Error ? e0.message : String(e0);
+        if (!/\[CF 10007\]/.test(m0)) throw e0;
+      }
       if (!sub) {
         setMsg("No workers.dev subdomain yet — creating one...");
         const picked = rnd(10);
