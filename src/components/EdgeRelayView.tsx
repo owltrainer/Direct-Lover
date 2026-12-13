@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { rnd, forgeRelay, isHostname } from "../utils/edgeRelay";
+import { rnd, forgeRelay, isHostname, normalizePath } from "../utils/edgeRelay";
 import {
   CORS_RELAY_WORKER_SNIPPET,
   DEFAULT_CF_API_BASE,
@@ -17,10 +17,11 @@ const input = "w-full rounded-md border border-slate-300 px-3 py-2 text-xs font-
 
 export const EdgeRelayView: React.FC = () => {
   const [f, setF] = useState(() => ({
-    token: "", account: "", target: "",
+    token: "", account: "", target: "", path: "",
     name: `${rnd(5)}-${rnd(5)}`,
   }));
   const [tokenUrl] = useState(() => TOKEN_URL + rnd(8));
+  const [pathExample] = useState(() => "/" + rnd(8));
   const [relayChoice, setRelayChoice] = useState<(typeof RELAY_PRESETS)[number]["id"]>("prowlvp");
   const [relayCustom, setRelayCustom] = useState("");
   const [showSnippet, setShowSnippet] = useState(false);
@@ -45,6 +46,8 @@ export const EdgeRelayView: React.FC = () => {
     const name = f.name.trim().toLowerCase();
     if (!isHostname(target)) return setMsg("Backend must be a domain (no IP, no https://, no path).");
     if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) return setMsg("Invalid worker name.");
+    const path = normalizePath(f.path);
+    if (path === null) return setMsg("Path must start with / and use only letters, digits and - _ . ~ /");
     if (!f.token.trim()) return setMsg("Paste the API token.");
     setBusy(true);
     try {
@@ -105,7 +108,7 @@ export const EdgeRelayView: React.FC = () => {
       }
 
       setMsg("Uploading...");
-      const { code } = forgeRelay(target);
+      const { code } = forgeRelay(target, path);
       const file = `${rnd(6)}.js`;
       const fd = new FormData();
       fd.append("metadata", new Blob([JSON.stringify({
@@ -120,7 +123,7 @@ export const EdgeRelayView: React.FC = () => {
         body: JSON.stringify({ enabled: true }),
       });
       setLink(`${name}.${sub}.workers.dev`);
-      setMsg("Deployed.");
+      setMsg(path ? `Deployed. Requests outside ${path} get 404 — use the same path on the server and in the client.` : "Deployed.");
       setF((p) => ({ ...p, name: `${rnd(5)}-${rnd(5)}` }));
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
@@ -161,6 +164,13 @@ export const EdgeRelayView: React.FC = () => {
         No port field: the relay only swaps the hostname and forwards every
         request on whatever protocol and port it arrived on, unchanged —
         works with a Cloudflare Tunnel on the backend listening on any port.
+      </p>
+      {field("Path lock (optional)", "path", pathExample)}
+      <p className="text-[11px] text-slate-500 -mt-2">
+        If set, the relay only forwards this path (and anything under it) and
+        answers 404 to everything else. The path is forwarded unchanged, so
+        it must match the server's path and the client's path. Leave empty
+        to forward every path.
       </p>
       {field("Worker name", "name")}
       {field("API token", "token", "kept in memory only", "password")}
