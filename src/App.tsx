@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   Fingerprint,
   Rocket,
+  Waypoints,
 } from "lucide-react";
 import { StealthCustomizerView } from "./components/StealthCustomizerView";
 import { OneClickDeployView } from "./components/OneClickDeployView";
 import { DeployGuideView } from "./components/DeployGuideView";
 import { PatchDiffsView } from "./components/PatchDiffsView";
 import { DiagnosticLabView } from "./components/DiagnosticLabView";
+import { EdgeRelayView } from "./components/EdgeRelayView";
 import { buildWranglerToml } from "./utils/directLoverTools";
 import {
   buildGithubActionsWorkflow,
@@ -31,7 +33,7 @@ import {
   sha256ShortHex,
 } from "./utils/stealthForge";
 
-type SectionId = "stealth" | "oneclick" | "deploy" | "patches" | "diagnostics";
+type SectionId = "stealth" | "oneclick" | "deploy" | "patches" | "diagnostics" | "relay";
 
 const NAV_ITEMS: {
   id: SectionId;
@@ -44,6 +46,7 @@ const NAV_ITEMS: {
   { id: "deploy", label: "Deploy Guide", breadcrumb: "Deploy Guide", icon: BookOpen },
   { id: "patches", label: "Artifacts & Diffs", breadcrumb: "Artifacts & Diffs", icon: FileDiff },
   { id: "diagnostics", label: "Diagnostic Lab", breadcrumb: "Diagnostic Lab", icon: FlaskConical },
+  { id: "relay", label: "Edge Relay", breadcrumb: "Edge Relay (standalone)", icon: Waypoints },
 ];
 
 export default function App() {
@@ -321,7 +324,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className={`items-center gap-2 shrink-0 ${section === "relay" ? "hidden" : "flex"}`}>
             <button
               type="button"
               onClick={handleDownloadForgedPages}
@@ -406,6 +409,7 @@ export default function App() {
             />
           )}
           {section === "diagnostics" && <DiagnosticLabView />}
+          {section === "relay" && <EdgeRelayView />}
         </main>
       </div>
     </div>
